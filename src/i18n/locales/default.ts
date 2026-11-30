@@ -27,6 +27,7 @@ export const defaultTranslations = {
   },
   pathCompatibility: {
     notice: {
+      nameCollisionsLeft: 'Left {{count}} item(s) whose names collide as they are: {{paths}}. Which of the names to keep is your call: rename or merge one of each group, then check again.',
       noPlatformsEnabled: 'No platforms are selected and \'Normalize Unicode names to NFC\' is off, so there is nothing to check. Enable at least one under \'Ensure path compatibility on\', or turn that setting on.',
       nothingToRepair: 'No paths found that need to be repaired',
       repaired: 'Repaired {{count}} path(s)',
@@ -39,6 +40,7 @@ export const defaultTranslations = {
     },
     report: {
       cannotRepair: 'Cannot be repaired automatically: every character of the name would have to be removed.',
+      leftToUser: 'Not repaired automatically: which of the colliding names to keep is your call. Rename or merge one of them.',
       noProblems: 'No problems found',
       title: 'Path compatibility',
       vaultRootWarning: 'The vault root path is {{realLength}} characters long, which is more than the configured maximum of {{maxLength}}. Every path check below is therefore stricter than this machine actually requires. Raise \'Maximum vault root path length\' to match.',
@@ -59,6 +61,8 @@ export const defaultTranslations = {
       bytes: 'bytes',
       characters: 'characters',
       forbiddenCharacter: 'Contains {{characters}}, which {{platform}} does not allow in a name.',
+      nameCollisionCase: 'Names {{names}} in one folder differ only in letter case, which {{platform}} treats as one name, so a sync there keeps only one of them.',
+      nameCollisionUnicodeForm: 'Names {{names}} in one folder are the same name once both are in composed Unicode form (NFC), so Obsidian and most tools see only one of them.',
       nameTooLong: 'Name is {{length}} {{unit}} long, over the {{limit}} {{platform}} allows.',
       obsidianForbiddenCharacter: 'Contains {{characters}}, which Obsidian links do not work with. The file system stores the name fine.',
       pathTooLong: 'Path is {{length}} {{unit}} long, over the {{limit}} {{platform}} allows. That counts {{vaultRootLength}} for the vault root and 1 for the separator after it.',

@@ -204,6 +204,23 @@ describe('PluginSettingsTab', () => {
     ]);
   });
 
+  it('should say which Windows vault root is remembered, or that none is yet', async () => {
+    const { pluginSettingsComponent, tab } = await createTab();
+
+    function getVaultRootDescription(): string {
+      const definition = tab.getSettingDefinitions().find((candidate) => 'name' in candidate && candidate.name === 'Maximum vault root path length');
+      return definition && 'desc' in definition && definition.desc instanceof DocumentFragment ? definition.desc.textContent : '';
+    }
+
+    expect(getVaultRootDescription()).toContain('No Windows vault root remembered yet');
+
+    await pluginSettingsComponent.editAndSave((settings) => {
+      settings.rememberedWindowsVaultRootPathLength = 42;
+    });
+
+    expect(getVaultRootDescription()).toContain('Longest Windows vault root remembered: 42 characters.');
+  });
+
   it('should bind its toggles', async () => {
     const { toggles } = await createTab();
     expect(toggles.length).toBeGreaterThan(0);

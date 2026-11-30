@@ -46,8 +46,10 @@ import { t } from '@mnaoumov/obsidian-lib/i18n/i18n';
 import { generateMarkdownLink } from '@mnaoumov/obsidian-lib/link';
 import { loop } from '@mnaoumov/obsidian-lib/loop';
 import {
+  findNameCollisions,
   findPathCompatibilityViolations,
   getCurrentPathCompatibilityPlatform,
+  NameCollisionKind,
   PATH_COMPATIBILITY_PLATFORM_LABELS,
   PathCompatibilityPlatform,
   PathCompatibilityViolationType,
@@ -196,6 +198,10 @@ const NO_MEASUREMENT: PathCompatibilityMeasurement = { isInBytes: false, length:
  */
 const VIOLATION_DESCRIBERS: Record<PathCompatibilityViolationType, (platform: string, violation: PathCompatibilityViolation) => string> = {
   [PathCompatibilityViolationType.ForbiddenCharacter]: (platform, violation) => t(($) => $.pathCompatibility.violation.forbiddenCharacter, { characters: formatCharacters(violation), platform }),
+  [PathCompatibilityViolationType.NameCollision]: (platform, violation) =>
+    violation.collisionKind === NameCollisionKind.UnicodeForm
+      ? t(($) => $.pathCompatibility.violation.nameCollisionUnicodeForm, { names: formatNames(violation) })
+      : t(($) => $.pathCompatibility.violation.nameCollisionCase, { names: formatNames(violation), platform }),
   [PathCompatibilityViolationType.NameTooLong]: (platform, violation) => t(($) => $.pathCompatibility.violation.nameTooLong, { ...formatMeasurement(violation), platform }),
   [PathCompatibilityViolationType.ObsidianForbiddenCharacter]: (_platform, violation) => t(($) => $.pathCompatibility.violation.obsidianForbiddenCharacter, { characters: formatCharacters(violation) }),
   [PathCompatibilityViolationType.PathTooLong]: (platform, violation) => t(($) => $.pathCompatibility.violation.pathTooLong, { ...formatMeasurement(violation), platform }),
@@ -247,11 +253,7 @@ export class PathCompatibilityCheckResult {
       }
 
       const lines = entry.violations.map((violation) => `- ${describeViolation(violation)}`);
-      lines.push(
-        entry.newPath === null
-          ? `- ${t(($) => $.pathCompatibility.report.cannotRepair)}`
-          : `- ${t(($) => $.pathCompatibility.report.wouldBecome, { newPath: entry.newPath })}`
-      );
+      lines.push(`- ${describeRepair(entry)}`);
       $string += formatReportCallout(describeItem(app, entry.path, reportPath), entry.violations.length, lines);
     }
 
@@ -321,7 +323,17 @@ export class PathCompatibilityHandler {
       this.pluginNoticeComponent.showNotice(vaultRootWarning);
     }
 
-    const foundEntries = this.findEntries(scope);
+    const allFoundEntries = this.findEntries(scope);
+
+    // A collision is reported only: which of the names to keep is the user's call, and a rename would pick it.
+    const collisionOnlyPaths = allFoundEntries.filter(({ entry }) => isCollisionOnly(entry)).map(({ entry }) => entry.path);
+    const foundEntries = allFoundEntries.filter(({ entry }) => !isCollisionOnly(entry));
+
+    if (collisionOnlyPaths.length > 0) {
+      this.pluginNoticeComponent.showNotice(
+        t(($) => $.pathCompatibility.notice.nameCollisionsLeft, { count: collisionOnlyPaths.length, paths: collisionOnlyPaths.join(', ') })
+      );
+    }
 
     if (foundEntries.length === 0) {
       this.pluginNoticeComponent.showNotice(t(($) => $.pathCompatibility.notice.nothingToRepair));
@@ -402,15 +414,17 @@ export class PathCompatibilityHandler {
 
   private findEntries(scope: PathCompatibilityScope): FoundEntry[] {
     const foundEntries: FoundEntry[] = [];
+    const files = this.getSortedAbstractFiles();
+    const collisionViolations = this.findNameCollisionViolations(files, scope);
 
-    for (const file of this.getSortedAbstractFiles()) {
-      const violations = this.findViolations(file, scope);
+    for (const file of files) {
+      const violations = [...this.findViolations(file, scope), ...(collisionViolations.get(file) ?? [])];
 
       if (violations.length === 0) {
         continue;
       }
 
-      const newName = this.repair(file, scope);
+      const newName = violations.every((violation) => isNameCollision(violation)) ? null : this.repair(file, scope);
       foundEntries.push({
         entry: {
           newPath: newName === null ? null : joinPath(getParentPath(file), newName),
@@ -422,6 +436,51 @@ export class PathCompatibilityHandler {
     }
 
     return foundEntries;
+  }
+
+  /**
+   * Finds the entries of each folder that cannot coexist on an enabled platform: names that differ only in letter
+   * case, or only in Unicode form.
+   *
+   * Only here, for the report and the review, never in {@link findViolations}, which the repair re-judges by: a
+   * collision is never repaired, because which name wins is the user's call.
+   *
+   * Judged on the names ON DISK, so a case pair whose one half is stored decomposed is still one group. A pure
+   * Unicode-form pair is never two items here: Obsidian keys the vault by the NFC path, so it lists one of them.
+   *
+   * @param files - Every item of the walk.
+   * @param scope - The platforms to judge by.
+   * @returns The collision violations of each colliding item.
+   */
+  private findNameCollisionViolations(files: readonly TAbstractFile[], scope: PathCompatibilityScope): Map<TAbstractFile, PathCompatibilityViolation[]> {
+    const folders = new Map<null | TFolder, Map<string, TAbstractFile>>();
+
+    for (const file of files) {
+      if (this.pluginSettingsComponent.settings.isPathIgnoredByPathCompatibility(file.path, isFolder(file))) {
+        continue;
+      }
+
+      let filesByName = folders.get(file.parent);
+
+      if (filesByName === undefined) {
+        filesByName = new Map<string, TAbstractFile>();
+        folders.set(file.parent, filesByName);
+      }
+
+      filesByName.set(this.unicodeNameNormalizer.getStoredName(file), file);
+    }
+
+    const violationsByFile = new Map<TAbstractFile, PathCompatibilityViolation[]>();
+
+    for (const filesByName of folders.values()) {
+      for (const collision of findNameCollisions({ names: [...filesByName.keys()], platforms: scope.platforms })) {
+        for (const name of collision.names) {
+          violationsByFile.set(ensureNonNullable(filesByName.get(name)), [...collision.violations]);
+        }
+      }
+    }
+
+    return violationsByFile;
   }
 
   private findViolations(file: TAbstractFile, scope: PathCompatibilityScope): PathCompatibilityViolation[] {
@@ -799,6 +858,22 @@ export class PathCompatibilityHandler {
 }
 
 /**
+ * What the repair would do with an entry, the way the report shows it.
+ *
+ * @param entry - The entry.
+ * @returns The sentence.
+ */
+export function describeRepair(entry: PathCompatibilityEntry): string {
+  if (isCollisionOnly(entry)) {
+    return t(($) => $.pathCompatibility.report.leftToUser);
+  }
+
+  return entry.newPath === null
+    ? t(($) => $.pathCompatibility.report.cannotRepair)
+    : t(($) => $.pathCompatibility.report.wouldBecome, { newPath: entry.newPath });
+}
+
+/**
  * One violation as a sentence, the way the report and the review both show it.
  *
  * @param violation - The violation.
@@ -817,6 +892,16 @@ export function describeViolation(violation: PathCompatibilityViolation): string
  */
 export function escapePathSettingsEntry(path: string): string {
   return path.replaceAll(/[*?[\\]/g, (char) => `\\${char}`);
+}
+
+/**
+ * Whether an entry's only problem is a name collision, which the repair leaves to the user.
+ *
+ * @param entry - The entry.
+ * @returns Whether it is.
+ */
+export function isCollisionOnly(entry: PathCompatibilityEntry): boolean {
+  return entry.violations.length > 0 && entry.violations.every((violation) => isNameCollision(violation));
 }
 
 function describeItem(app: App, path: string, reportPath: string): string {
@@ -855,8 +940,16 @@ function formatMeasurement(violation: PathCompatibilityViolation): Record<'lengt
   };
 }
 
+function formatNames(violation: PathCompatibilityViolation): string {
+  return (violation.collidingNames ?? []).map((name) => `\`${name}\``).join(', ');
+}
+
 function getParentPath(file: TAbstractFile): string {
   return file.parent === null || file.parent.isRoot() ? '' : file.parent.path;
+}
+
+function isNameCollision(violation: PathCompatibilityViolation): boolean {
+  return violation.type === PathCompatibilityViolationType.NameCollision;
 }
 
 function joinPath(parentPath: string, name: string): string {

@@ -105,6 +105,14 @@ require('/demoSetup.ts').runCommand(app, 'fix-incompatible-paths');
 
 The reset button above removes this note too.
 
+## Names that differ only in letter case
+
+`Note.md` and `note.md` can sit side by side in one folder on Linux, but Windows, macOS, iOS and Android's shared storage treat them as one name, so a sync there keeps only one of the two. The same holds when one of the two is also stored decomposed, as described above.
+
+The report lists each such group under **Path compatibility**, once per enabled platform that folds them, with every colliding name. **Fix incompatible paths** leaves them alone and says how many it left: which of the names to keep is your call, and renaming one would also rewrite every link to it. Rename or merge one of each group, then check again.
+
+There is no button for this one: the demo vault opens on whatever system you run, and a case-insensitive one cannot hold the pair at all.
+
 ## What to notice
 
 - **The name was truncated, not mangled.** The extension is kept whole - a truncated `.png` is a broken file, not a shorter one - and the cut lands on a whole character, never half of one.
