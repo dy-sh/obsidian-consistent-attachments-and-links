@@ -33,13 +33,18 @@ export function countFindings(groups: Iterable<readonly unknown[]>): number {
  *
  * Ends with a blank line, because two callouts with nothing between them are one callout to Obsidian.
  *
+ * A line that itself holds a line break is quoted on every physical line it spans. A finding quotes note
+ * content, which can span lines (an HTML element over several lines), and an unquoted continuation leaves the
+ * callout: a continuation that opens `# ` then becomes a section of the report.
+ *
  * @param title - The callout's title, usually the note's link.
  * @param count - How many findings the group holds, all of them, listed or not.
  * @param lines - The lines inside the callout, each without the `> ` quote prefix.
  * @returns The callout's Markdown.
  */
 export function formatReportCallout(title: string, count: number, lines: readonly string[]): string {
-  return `> [!${REPORT_CALLOUT_TYPE}]- ${title} (${String(count)})\n${lines.map((line) => `> ${line}\n`).join('')}\n`;
+  const quoted = lines.flatMap((line) => line.split(/\r?\n/u)).map((line) => `> ${line}\n`).join('');
+  return `> [!${REPORT_CALLOUT_TYPE}]- ${title} (${String(count)})\n${quoted}\n`;
 }
 
 /**

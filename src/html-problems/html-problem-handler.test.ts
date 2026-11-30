@@ -147,6 +147,16 @@ describe('HtmlProblemHandler', () => {
     expect(result.toString(app, 'report.md')).toContain('`<x-a title="\'">`');
   });
 
+  it('keeps a multi-line snippet on one quoted line, so a # line in it never becomes a report section', async () => {
+    mockFindPluginApi.mockReturnValue(createApi({ 'note.md': [createDiagnostic('unknown', '<x-scan>\n# aN N 9/1557/58\r\n  text</x-scan>', 0, 0)] }));
+    const handler = new HtmlProblemHandler({ pluginSettingsComponent });
+    const result = handler.createResult();
+    await handler.check({ htmlProblems: result, notePath: 'note.md' });
+    const text = result.toString(app, 'report.md');
+    expect(text).toContain('> - (line 1): `<x-scan> # aN N 9/1557/58 text</x-scan>` is not a known HTML element\n');
+    expect(text.match(/^#/gmu)).toHaveLength(1);
+  });
+
   it('counts notes the provider could not answer for, and says so', async () => {
     mockFindPluginApi.mockReturnValue(createApi({ 'done.md': [] }));
     const handler = new HtmlProblemHandler({ pluginSettingsComponent });
