@@ -164,7 +164,9 @@ export class HtmlProblemHandler {
 
 function describeDiagnostic(diagnostic: HtmlDiagnostic): string {
   const params = {
-    html: diagnostic.range.html.replaceAll('`', '\''),
+    // A code span renders a line break as a space anyway, and a break kept here would end the list item:
+    // A continuation line that opens `# ` would become a heading.
+    html: diagnostic.range.html.replaceAll('`', '\'').replaceAll(/[ \t]*\r?\n[ \t]*/gu, ' '),
     line: String(diagnostic.range.position.start.line + 1)
   };
 
