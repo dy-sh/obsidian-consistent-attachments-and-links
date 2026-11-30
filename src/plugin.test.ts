@@ -202,6 +202,11 @@ const { CommandHandlerMock } = vi.hoisted(() => ({
       };
     }
 
+    // The library's command switches ask every handler since 13.1.0; a mocked command adds no menu item.
+    public isMenuCommand(): boolean {
+      return false;
+    }
+
     public onRegistered(): Promise<void> {
       return noopAsync();
     }
