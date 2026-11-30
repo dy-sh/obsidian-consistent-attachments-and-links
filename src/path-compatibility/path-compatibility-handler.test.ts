@@ -76,6 +76,7 @@ const hoisted = vi.hoisted(() => ({
   basePath: 'C:/vault',
   // The library's own enum value, spelled out because a hoisted block runs before any import.
   currentPlatform: 'Windows',
+  getStoredName: vi.fn((file: TAbstractFile): string => file.name),
   isNormalized: vi.fn((_file: unknown): boolean => true),
   normalize: vi.fn<(file: unknown) => Promise<string>>()
 }));
@@ -92,6 +93,7 @@ vi.mock('@obsidian-typings/obsidian-public-latest/implementations', () => ({
 vi.mock('./unicode-name-normalizer.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./unicode-name-normalizer.ts')>()),
   UnicodeNameNormalizer: class {
+    public getStoredName = hoisted.getStoredName;
     public isNormalized = hoisted.isNormalized;
     public normalize = hoisted.normalize;
   }
@@ -251,6 +253,7 @@ describe('PathCompatibilityHandler', () => {
     mockSettings.shouldCreateNoteToPreserveOriginalName = false;
     mockSettings.shouldNormalizeUnicodeNames = false;
     mockSettings.sidecarNoteNamePattern = '{{fileName}}.md';
+    hoisted.getStoredName.mockImplementation((file) => file.name);
     hoisted.isNormalized.mockReturnValue(true);
     hoisted.normalize.mockResolvedValue(UnicodeNormalizationOutcome.Normalized);
     mockGetFileOrNull.mockReturnValue(null);
@@ -803,6 +806,121 @@ describe('PathCompatibilityHandler', () => {
 
     expect(mockRenameSafe.mock.calls.filter((call) => call[0].oldPathOrAbstractFile === sidecar)).toHaveLength(0);
     expect(mockAddAlias).toHaveBeenCalledWith(expect.objectContaining({ pathOrFile: sidecar }));
+  });
+
+  describe('name collisions', () => {
+    it('should report every name of a case-only collision in one folder, once per case-insensitive platform', () => {
+      mockSettings.getPathCompatibilityPlatforms.mockReturnValue([PathCompatibilityPlatform.Linux, PathCompatibilityPlatform.Windows]);
+      setVault(createFile('Note.md'), createFile('note.md'), createFile('other.md'));
+
+      const result = new PathCompatibilityCheckResult();
+      createHandler().check(result);
+
+      expect(result.entries.map((entry) => entry.path)).toEqual(['note.md', 'Note.md']);
+
+      for (const entry of result.entries) {
+        expect(entry.newPath).toBeNull();
+        expect(entry.violations).toEqual([
+          expect.objectContaining({ collidingNames: ['note.md', 'Note.md'], platform: PathCompatibilityPlatform.Windows, type: PathCompatibilityViolationType.NameCollision })
+        ]);
+      }
+
+      const rendered = result.toString(app, 'report.md');
+      expect(rendered).toContain('Names `note.md`, `Note.md` in one folder differ only in letter case, which Windows treats as one name');
+      expect(rendered).toContain('Not repaired automatically: which of the colliding names to keep is your call.');
+    });
+
+    it('should not report names that collide only in different folders', () => {
+      const first = createFolder('a');
+      const second = createFolder('b');
+      setVault(first, second, createFile('a/Note.md', first), createFile('b/note.md', second));
+
+      const result = new PathCompatibilityCheckResult();
+      createHandler().check(result);
+
+      expect(result.entries).toHaveLength(0);
+    });
+
+    it('should not report a case-only pair when only a case-sensitive platform is enabled', () => {
+      mockSettings.getPathCompatibilityPlatforms.mockReturnValue([PathCompatibilityPlatform.Linux]);
+      setVault(createFile('Note.md'), createFile('note.md'));
+
+      const result = new PathCompatibilityCheckResult();
+      createHandler().check(result);
+
+      expect(result.entries).toHaveLength(0);
+    });
+
+    it('should judge the names stored on disk, and blame no platform for a Unicode-form clash', () => {
+      /*
+       * Obsidian never lists a pure NFC/NFD pair as two items, so this is the stored-name routing alone: the handler
+       * hands the library what `getStoredName` answers, whatever the vault paths are.
+       */
+      hoisted.getStoredName.mockImplementation((file) => file.name === 'b.md' ? 'café.md' : 'café.md');
+      setVault(createFile('a.md'), createFile('b.md'));
+
+      const result = new PathCompatibilityCheckResult();
+      createHandler().check(result);
+
+      expect(result.entries).toHaveLength(2);
+      expect(result.entries[0]?.violations).toEqual([
+        expect.objectContaining({ platform: null, type: PathCompatibilityViolationType.NameCollision })
+      ]);
+      expect(result.toString(app, 'report.md')).toContain('are the same name once both are in composed Unicode form (NFC)');
+    });
+
+    it('should render a collision violation that carries no names', () => {
+      const result = new PathCompatibilityCheckResult();
+      result.add({ newPath: null, path: 'a.md', violations: [{ platform: PathCompatibilityPlatform.Windows, type: PathCompatibilityViolationType.NameCollision }] });
+
+      expect(result.toString(app, 'report.md')).toContain('> - Names  in one folder differ only in letter case');
+    });
+
+    it('should leave an ignored item out of the collision groups', () => {
+      mockSettings.isPathIgnoredByPathCompatibility.mockImplementation((path) => path === 'note.md');
+      setVault(createFile('Note.md'), createFile('note.md'));
+
+      const result = new PathCompatibilityCheckResult();
+      createHandler().check(result);
+
+      expect(result.entries).toHaveLength(0);
+    });
+
+    it('should still repair a colliding item that breaks another rule too, and keep the collision in its entry', () => {
+      setVault(createFile('CON.md'), createFile('con.md'));
+
+      const result = new PathCompatibilityCheckResult();
+      createHandler().check(result);
+
+      expect(result.entries).toHaveLength(2);
+      expect(result.entries[0]?.newPath).toBe('con_.md');
+      expect(result.entries[0]?.violations.map((violation) => violation.type)).toEqual([
+        PathCompatibilityViolationType.ReservedName,
+        PathCompatibilityViolationType.NameCollision
+      ]);
+    });
+
+    it('should leave a collision-only item out of the review and say how many it left', async () => {
+      setVault(createFile('Note.md'), createFile('note.md'), createFile(`${LONG_BASENAME}.md`));
+
+      await createHandler().fix();
+
+      expect(mockReviewRepairs.mock.calls[0]?.[0].entries.map((entry) => entry.path)).toEqual([`${LONG_BASENAME}.md`]);
+      expect(mockPluginNoticeComponent.showNotice).toHaveBeenCalledWith(
+        'Left 2 item(s) whose names collide as they are: note.md, Note.md. Which of the names to keep is your call: rename or merge one of each group, then check again.'
+      );
+      expect(mockRenameSafe).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not open the review when collisions are all there is', async () => {
+      setVault(createFile('Note.md'), createFile('note.md'));
+
+      await createHandler().fix();
+
+      expect(mockReviewRepairs).not.toHaveBeenCalled();
+      expect(mockPluginNoticeComponent.showNotice).toHaveBeenCalledWith('No paths found that need to be repaired');
+      expect(mockRenameSafe).not.toHaveBeenCalled();
+    });
   });
 
   describe('Unicode normalization', () => {

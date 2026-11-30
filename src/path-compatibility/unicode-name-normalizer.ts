@@ -77,14 +77,23 @@ export class UnicodeNameNormalizer {
   }
 
   /**
+   * The item's name as stored on disk, which `file.name` is not: Obsidian keys the vault by the NFC path.
+   *
+   * @param file - The file or folder.
+   * @returns The name.
+   */
+  public getStoredName(file: TAbstractFile): string {
+    return getName(getDataAdapterEx(this.app).files[file.path]?.realpath ?? file.path);
+  }
+
+  /**
    * Whether the item's name, as stored on disk, is NFC.
    *
    * @param file - The file or folder.
    * @returns Whether it is.
    */
   public isNormalized(file: TAbstractFile): boolean {
-    const realPath = getDataAdapterEx(this.app).files[file.path]?.realpath ?? file.path;
-    return isUnicodeNormalized(getName(realPath));
+    return isUnicodeNormalized(this.getStoredName(file));
   }
 
   /**
