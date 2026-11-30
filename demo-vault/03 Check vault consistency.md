@@ -1,6 +1,6 @@
 # Check vault consistency
 
-Before repairing anything, you can audit the whole vault without changing a single file. The **Check Vault Consistency** command scans every note and writes a report listing what is not yet in the plugin's consistent form:
+Before repairing anything, you can audit the whole vault without changing a single file. The `Check Vault Consistency` command scans every note and writes a report listing what is not yet in the plugin's consistent form:
 
 - Bad (broken) links
 - Bad (broken) embed paths
