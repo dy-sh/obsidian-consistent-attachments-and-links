@@ -55,7 +55,7 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@mnaoumov/obsidian-dev-toolkit": "^13.2.0",
-    "@mnaoumov/typescript-dev-toolkit": "^10.0.0",
+    "@mnaoumov/typescript-dev-toolkit": "^11.1.2",
     "@mnaoumov/typescript-test-toolkit": "^1.1.0",
     "@obsidian-typings/obsidian-public-latest": "^6.58.0",
     "@total-typescript/ts-reset": "^0.6.1",
