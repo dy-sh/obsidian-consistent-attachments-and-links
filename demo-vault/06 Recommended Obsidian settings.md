@@ -26,4 +26,4 @@ For finer control than Obsidian's single setting offers — a folder per note, n
 
 ## Speed
 
-Several of this plugin's operations walk every backlink in the vault. Installing [Backlink Cache](https://community.obsidian.md/plugins/backlink-cache) makes those operations noticeably faster on a large vault.
+Several of this plugin's operations walk every backlink in the vault. Installing [Advanced Metadata Cache](https://community.obsidian.md/plugins/advanced-metadata-cache), whose **Backlinks** module is on by default, answers backlink lookups from an index, which makes those operations faster on a large vault.
