@@ -13,6 +13,7 @@
  * 100-character CJK name is 300 UTF-8 bytes, over Android's limit, and still creatable on NTFS.
  */
 
+import { BULK_OPERATION_LOCK_FILE_NAME } from '@mnaoumov/obsidian-lib/bulk-operation';
 import { sleep } from '@mnaoumov/typescript-lib/async';
 import { execFileSync } from 'node:child_process';
 import {
@@ -33,8 +34,12 @@ import {
 const PLUGIN_ID = 'consistent-attachments-and-links';
 const COMMAND_ID = `${PLUGIN_ID}:fix-incompatible-paths`;
 const LONG_CJK_BASENAME = '文'.repeat(100);
-const COMMIT_WAIT_IN_MILLISECONDS = 60_000;
-const POLL_INTERVAL_IN_MILLISECONDS = 250;
+// Only a guard against a run that never ends: the wait follows the run's own lock, because the run calls git several
+// times, and on a loaded machine each call can take seconds.
+const RUN_TIMEOUT_IN_MILLISECONDS = 180_000;
+const RUN_POLL_INTERVAL_IN_MILLISECONDS = 200;
+// The guard above has to expire before the test does, so a run that never ends is reported by name.
+const TEST_TIMEOUT_IN_MILLISECONDS = 240_000;
 
 interface SetupResult {
   readonly folderPath: string;
@@ -48,15 +53,38 @@ function git(vaultPath: string, gitArguments: readonly string[]): string {
   return execFileSync('git', [...gitArguments], { cwd: vaultPath, encoding: 'utf-8' }).trim();
 }
 
-async function waitForSubjects(vaultPath: string, isDone: (subjects: readonly string[]) => boolean): Promise<string[]> {
-  const deadline = Date.now() + COMMIT_WAIT_IN_MILLISECONDS;
-  for (;;) {
-    const subjects = git(vaultPath, ['log', '--format=%s']).split('\n');
-    if (isDone(subjects) || Date.now() > deadline) {
-      return subjects;
+/**
+ * Waits for the run to end and returns its commit.
+ *
+ * The run holds its lock file in the git directory from before its first commit until after its last one, so the
+ * wait ends when the lock has gone and the commit is there, however long the machine takes.
+ *
+ * @param vaultPath - The vault folder, which is the git work tree.
+ * @returns The commit's sha.
+ */
+async function waitForOperationCommit(vaultPath: string): Promise<string> {
+  const lockPath = join(vaultPath, '.git', BULK_OPERATION_LOCK_FILE_NAME);
+  const start = performance.now();
+  let hasRunStarted = false;
+  while (performance.now() - start < RUN_TIMEOUT_IN_MILLISECONDS) {
+    if (existsSync(lockPath)) {
+      hasRunStarted = true;
+    } else {
+      // A quick run may have come and gone before the first look, so the commit counts on its own.
+      const sha = git(vaultPath, ['log', '--format=%H', '-1', '--grep=^OP[0-9]+: ', '--extended-regexp']);
+      if (sha) {
+        return sha;
+      }
+
+      if (hasRunStarted) {
+        throw new Error('The run ended without an OP commit');
+      }
     }
-    await sleep({ milliseconds: POLL_INTERVAL_IN_MILLISECONDS });
+
+    await sleep({ milliseconds: RUN_POLL_INTERVAL_IN_MILLISECONDS });
   }
+
+  throw new Error(`The run ${hasRunStarted ? 'did not end' : 'never took its lock'} within ${String(RUN_TIMEOUT_IN_MILLISECONDS)} ms`);
 }
 
 describe('Bulk operation commits', () => {
@@ -185,8 +213,8 @@ describe('Bulk operation commits', () => {
         vaultPath
       });
 
-      // The commit is made after the vault settles, so wait for it in the history rather than for the command.
-      const subjects = await waitForSubjects(vaultPath, (current) => current.some((subject) => /^OP\d+: /.test(subject)));
+      await waitForOperationCommit(vaultPath);
+      const subjects = git(vaultPath, ['log', '--format=%s']).split('\n');
       const operationSubject = subjects.find((subject) => /^OP\d+: /.test(subject));
       expect(operationSubject).toMatch(/^OP\d+: Fix \d+ incompatible path\(s\) ticked in the review$/);
       const operationId = operationSubject?.split(':', 1)[0] ?? '';
@@ -243,5 +271,5 @@ describe('Bulk operation commits', () => {
       rmSync(gitFolderPath, { force: true, maxRetries: 5, recursive: true });
       rmSync(gitIgnorePath, { force: true });
     }
-  });
+  }, TEST_TIMEOUT_IN_MILLISECONDS);
 });
