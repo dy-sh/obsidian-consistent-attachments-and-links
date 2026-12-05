@@ -74,12 +74,12 @@ vi.mock('@mnaoumov/obsidian-lib/metadata-cache', () => ({
   getReferences: vi.fn()
 }));
 
-// eslint-disable-next-line import-x/first, import-x/imports-first -- vi.mock must precede imports.
+// eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import {
   ConsistencyCheckResult,
   LinksHandler
 } from './links-handler.ts';
-// eslint-disable-next-line import-x/first, import-x/imports-first -- vi.mock must precede imports.
+// eslint-disable-next-line import-x/first -- vi.mock must precede imports.
 import { MAX_REPORTED_ENTRIES_PER_SECTION } from './report-entry-budget.ts';
 
 interface LinksHandlerPrivate {
