@@ -15,6 +15,7 @@
     "build:clean": "jiti scripts/build-clean.ts",
     "build:compile": "jiti scripts/build-compile.ts",
     "capture:screenshots": "jiti scripts/capture-screenshots.ts",
+    "check:dependencies": "jiti scripts/check-dependencies.ts",
     "commit": "jiti scripts/commit.ts",
     "dev": "jiti scripts/dev.ts",
     "find-overexposed": "jiti scripts/find-overexposed.ts",
@@ -75,5 +76,12 @@
     "obsidian-test-mocks": "^8.2.0",
     "sharp": "^0.35.6",
     "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "@parcel/watcher": false,
+    "dprint": false,
+    "edgedriver": false,
+    "esbuild": false,
+    "geckodriver": false
   }
 }

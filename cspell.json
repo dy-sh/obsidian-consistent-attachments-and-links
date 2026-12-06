@@ -62,7 +62,11 @@
     "wilikinks",
     "Yrusobad",
     "заметка",
-    "папка"
+    "папка",
+    "dprint",
+    "edgedriver",
+    "esbuild",
+    "geckodriver"
   ],
   "ignoreWords": [],
   "import": [],
