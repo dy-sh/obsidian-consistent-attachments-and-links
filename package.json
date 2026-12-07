@@ -1,7 +1,7 @@
 {
   "name": "consistent-attachments-and-links",
   "version": "5.5.0",
-  "description": "Reports every link whose written path does not lead to its target and every misplaced attachment, and repairs names and paths that a platform your vault syncs to would reject.",
+  "description": "Deprecated: install Vault Caretaker instead. Reports links whose written path does not lead to their target and misplaced attachments, and repairs names a platform your vault syncs to would reject.",
   "keywords": [],
   "homepage": "https://github.com/dy-sh/obsidian-consistent-attachments-and-links#readme",
   "bugs": "https://github.com/dy-sh/obsidian-consistent-attachments-and-links/issues",

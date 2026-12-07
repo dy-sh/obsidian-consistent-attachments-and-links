@@ -30,6 +30,13 @@ Upgrading from 4.x does not lose your collect settings: they are offered to that
 - `isCustomAttachmentLocationSuggestionDeclined`
   - whether you declined the notice suggesting that plugin. The settings-tab banner is shown regardless, since opening this tab is a fresher answer than one you gave earlier.
 
+## Moving to Vault Caretaker
+
+This plugin is deprecated in favour of [Vault Caretaker](https://community.obsidian.md/plugins/vault-caretaker), which offers to import every setting on this page that it has a counterpart for. A notice on load suggests it, and a banner at the top of the settings tab stays until it is enabled. One bookkeeping key, with no row in the settings tab:
+
+- `isVaultCaretakerSuggestionDeclined`
+  - whether you declined that notice. The banner is shown regardless, like the one above.
+
 ## Scope: which paths the plugin acts on
 
 - `includePaths`

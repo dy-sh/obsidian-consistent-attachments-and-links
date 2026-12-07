@@ -19,6 +19,7 @@ describe('PluginSettings', () => {
       expect(settings.shouldShowBackupWarning).toBe(true);
       expect(settings.treatAsAttachmentExtensions).toStrictEqual(['.excalidraw.md']);
       expect(settings.isCustomAttachmentLocationSuggestionDeclined).toBe(false);
+      expect(settings.isVaultCaretakerSuggestionDeclined).toBe(false);
       // A fresh install has nothing to hand to `Advanced Rename and Delete Handler`, so it is never offered a
       // migration.
       expect(settings.proposedRenameDeleteSettings).toBeNull();

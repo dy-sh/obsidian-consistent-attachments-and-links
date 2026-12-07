@@ -16,6 +16,7 @@ import type { PluginSettings } from './plugin-settings.ts';
 
 interface PluginSettingsTabConstructorParams extends PluginSettingsTabBaseConstructorParams<PluginSettings> {
   readonly pluginSuggestionComponent: PluginSuggestionComponent;
+  readonly vaultCaretakerSuggestionComponent: PluginSuggestionComponent;
 }
 
 /**
@@ -40,10 +41,12 @@ const PATH_COMPATIBILITY_PLATFORM_PROPERTY_NAMES = {
 
 export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
   private readonly pluginSuggestionComponent: PluginSuggestionComponent;
+  private readonly vaultCaretakerSuggestionComponent: PluginSuggestionComponent;
 
   public constructor(params: PluginSettingsTabConstructorParams) {
     super(params);
     this.pluginSuggestionComponent = params.pluginSuggestionComponent;
+    this.vaultCaretakerSuggestionComponent = params.vaultCaretakerSuggestionComponent;
   }
 
   // There is no row for `Advanced Rename and Delete Handler`: it is a declared dependency, so while it is missing
@@ -51,18 +54,9 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
   // Attachment Location` is only suggested, so it does get one.
   protected override getSettingDefinitionItems(): SettingDefinitionItem[] {
     return [
-      // The suggestion banner has to travel as a row: Obsidian renders the declarative definitions and never
-      // calls `display()` once `getSettingDefinitions()` is non-empty, so there is no container to write into
-      // otherwise. The row body is emptied first, leaving the Setting element as a bare host for the banner.
-      this.settingEx({
-        name: '',
-        render: (setting) => {
-          setting.settingEl.empty();
-          this.pluginSuggestionComponent.renderBanner(setting.settingEl);
-        },
-        searchable: false,
-        visible: () => this.pluginSuggestionComponent.getSuggestedPluginState() !== SuggestedPluginState.Enabled
-      }),
+      // The deprecation banner comes first: it is the one thing every user of this plugin should act on.
+      this.suggestionBanner(this.vaultCaretakerSuggestionComponent),
+      this.suggestionBanner(this.pluginSuggestionComponent),
       this.settingEx({
         desc: 'Specify the name of the file for the consistency report.',
         name: 'Consistency report filename',
@@ -416,6 +410,21 @@ export class PluginSettingsTab extends PluginSettingsTabBase<PluginSettings> {
         }
       })
     ];
+  }
+
+  // A suggestion banner has to travel as a row: Obsidian renders the declarative definitions and never calls
+  // `display()` once `getSettingDefinitions()` is non-empty, so there is no container to write into otherwise.
+  // The row body is emptied first, leaving the Setting element as a bare host for the banner.
+  private suggestionBanner(suggestionComponent: PluginSuggestionComponent): SettingDefinitionItem {
+    return this.settingEx({
+      name: '',
+      render: (setting) => {
+        setting.settingEl.empty();
+        suggestionComponent.renderBanner(setting.settingEl);
+      },
+      searchable: false,
+      visible: () => suggestionComponent.getSuggestedPluginState() !== SuggestedPluginState.Enabled
+    });
   }
 }
 

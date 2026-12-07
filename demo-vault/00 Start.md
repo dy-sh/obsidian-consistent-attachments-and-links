@@ -1,5 +1,9 @@
 # Start here
 
+> [!WARNING] Deprecated: install Vault Caretaker instead
+>
+> [Vault Caretaker](https://community.obsidian.md/plugins/vault-caretaker) replaces this plugin: it checks everything this vault walks through as you edit, and offers to import this plugin's settings. Everything below still works, so this vault stays a tour of what moves across. The [README](https://github.com/dy-sh/obsidian-consistent-attachments-and-links#moving-to-vault-caretaker) maps each command.
+
 Welcome to the [Consistent Attachments and Links](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/) demo vault. This plugin audits a vault for what breaks outside Obsidian, and it does three things:
 
 - **Check Vault Consistency** reports, changing nothing, every link whose written path does not itself lead to its target, every attachment sitting outside its note's attachment folder, and every name a platform you sync to would reject - see [03 Check vault consistency](<./03 Check vault consistency.md>).

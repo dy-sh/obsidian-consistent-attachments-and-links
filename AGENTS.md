@@ -234,6 +234,15 @@ How it is built, and the trap: the library's `recordAttachmentPlacement` records
 - **The section sits before `Path compatibility`, not last.** `Misplaced attachments` stays the last section because integration suites slice the report from its heading to the end.
 - **A custom element is sanitized, not unknown** (measured 2026-11-07, Obsidian 1.15, `Advanced Metadata Cache` 2.5.0): `<alpha-widget>` gets a `sanitized` line and no `unknown` line. `html-problems-report.desktop.integration.test.ts` pins that against the real released plugin, installed inside the closure, with the module turned on through its `data.json`.
 
+## Deprecated in favour of `Vault Caretaker` (5.6.0)
+
+The owner retired this plugin on 2026-12-06, the way `Backlink Cache` 2.17.0 was retired: a release that keeps every feature and points the way. `Vault Caretaker` 2.1.0 carries the import of this plugin's `data.json`, which is why that release had to ship first: an import needs the old file, so this plugin must still be installed when the user moves.
+
+- **A second `PluginSuggestionComponent`** in `plugin.ts` suggests `vault-caretaker`: a notice on load for every user until declined (`isVaultCaretakerSuggestionDeclined`, persisted with `editAndSave`) and the FIRST banner row of the settings tab, above the `Custom Attachment Location` one. Both rows come from `PluginSettingsTab.suggestionBanner`.
+- **Nothing else changes, on purpose.** Both `SettingsMigrationComponent`s and the `Advanced Rename and Delete Handler` dependency stay, because `Vault Caretaker` never reads `proposedRenameDeleteSettings` or `proposedCollectSettings`: a user who updates still gets those handovers.
+- **Manifest and `package.json` descriptions open with `Deprecated: install Vault Caretaker instead.`** The README opens with the deprecation, and its `Moving to Vault Caretaker` section maps each command and the two settings that work differently (Include paths, Exclude paths). `docs/where-the-old-features-went.md` has the row.
+- **Archiving the repo, which is what makes the directory archive the listing, is `dy-sh`'s act**: `mnaoumov` has write, not admin, here. Do not archive before the final release has reached the installs, since an archived listing gets no updates.
+
 ## `Vault Caretaker` — the live view, pointed to while the report stays
 
 `Vault Caretaker` (`vault-caretaker`) checks every category of this report live, through the same `obsidian-lib` modules, except the on-disk NFD check (`unicode-name-normalizer.ts` is not in the library). **The report and its command stay** (owner's decision D2 of the retirement item, 2026-11-10): most users of this plugin do not have that one, and removing a working command breaks them.

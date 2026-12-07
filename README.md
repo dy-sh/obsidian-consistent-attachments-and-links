@@ -2,6 +2,12 @@
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/mnaoumov) [![GitHub release](https://img.shields.io/github/v/release/dy-sh/obsidian-consistent-attachments-and-links)](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/releases) [![Obsidian downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=%24%5B%27consistent-attachments-and-links%27%5D.downloads&label=Obsidian%20downloads)](https://community.obsidian.md/plugins/consistent-attachments-and-links) [![Minimum Obsidian version](https://img.shields.io/github/manifest-json/minAppVersion/dy-sh/obsidian-consistent-attachments-and-links?label=Obsidian)](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/master/manifest.json) [![Coverage: 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/dy-sh/obsidian-consistent-attachments-and-links)
 
+> [!WARNING]
+>
+> **`Consistent Attachments and Links` is deprecated.** Install [`Vault Caretaker`](https://community.obsidian.md/plugins/vault-caretaker) instead: it checks every category of the consistency report as you edit, lists the problems in one view with quick fixes, and from its 2.1.0 offers to import this plugin's settings. Once it is enabled and your settings are imported, uninstall `Consistent Attachments and Links`. This plugin keeps working until then, and suggests the move on load and at the top of its settings tab. [Moving to Vault Caretaker](#moving-to-vault-caretaker) maps each command.
+
+<!-- Separates the callouts; without it markdownlint reads them as one blockquote. -->
+
 [Obsidian](https://obsidian.md/) resolves links with a clever search that only Obsidian has, so a vault can be perfectly navigable inside it and full of dead links the moment you open a note anywhere else — in another editor, published to `GitHub`, or exported as a folder.
 
 This plugin makes that visible: it reports every link whose written path does not lead to its target, repairs a broken link's path when you pick the file it meant, and repairs names a platform you sync to would reject. It never rewrites a link into a style, moves an attachment or cleans up folders: where those matter, it reports and leaves the change to you.
@@ -57,7 +63,25 @@ A copy of the vault ships with every release. You can access it via any of the f
 - **Settings**, including which platforms the path repair enforces. [05 Settings](<./demo-vault/05 Settings.md>)
 - **Obsidian's own settings matter too** — link format, attachment location — and the vault explains which ones to change and why. [06 Recommended Obsidian settings](<./demo-vault/06 Recommended Obsidian settings.md>)
 
-**Want the problems live instead of in a report?** [`Vault Caretaker`](https://github.com/mnaoumov/obsidian-vault-caretaker) checks every category of the consistency report as you edit, through the same shared code, and lists the problems in one view with quick fixes. With it enabled, **Check vault consistency** still writes the report, opens it with a pointer to that view, and shows a notice whose **Open Problems** button opens it. Only the check for names stored in decomposed Unicode (NFD) stays here alone.
+## Moving to Vault Caretaker
+
+[`Vault Caretaker`](https://community.obsidian.md/plugins/vault-caretaker) replaces this plugin. It checks every category of the consistency report as you edit, through the same shared code, and lists the problems in one view with quick fixes. With it enabled, **Check vault consistency** here still writes the report, opens it with a pointer to that view, and shows a notice whose **Open Problems** button opens it.
+
+When it first starts, it offers to import this plugin's settings, with **Import** and **Dismiss**; its settings tab can offer it again. The import only reads this plugin's `data.json`, so import before you uninstall this plugin.
+
+| `Consistent Attachments and Links` | `Vault Caretaker` |
+| --- | --- |
+| **Check vault consistency** | **Check entire vault**, then **Export problems to a note** for the report note. The `Problems` view stays current as you edit. |
+| **Fix broken links** | **Quick fixes** on each broken link, with the same candidates and evidence, and **Fix all unambiguous** in the `Problems` view. There is no one view listing every broken link with all its candidates. |
+| **Fix incompatible paths** | **Fix incompatible paths**, with the same review before anything is renamed. |
+| **Undo a bulk operation...** | **Undo a bulk operation...**, under its **Commit bulk operations** setting. |
+
+Two settings work differently:
+
+1. **Include paths** has no counterpart: `Vault Caretaker` checks every path. The import names a non-empty value in its notice.
+2. **Exclude paths** becomes **Ignore paths in Problems**, which hides those rows instead of skipping the check, so the editor still underlines their problems. It takes paths and the `*`, `**` and `?` globs only; the import names any other entry in its notice.
+
+Two things stay here until you uninstall: the one-time offer of your old rename, delete and collect settings to `Advanced Rename and Delete Handler` and `Custom Attachment Location`, and the backup warning, whose job `Vault Caretaker`'s **Commit bulk operations** and **Undo** do instead. The full mapping, setting by setting, is in `Vault Caretaker`'s [parity table](https://github.com/mnaoumov/obsidian-vault-caretaker/blob/main/docs/consistent-attachments-and-links-parity.md).
 
 ## Where the old features went
 
