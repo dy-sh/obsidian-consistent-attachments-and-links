@@ -36,10 +36,10 @@ import type { PluginSettingsComponent } from '../settings/plugin-settings-compon
 import { MisplacedAttachmentCheckResult } from '../misplaced-attachments/misplaced-attachment-handler.ts';
 import { PathCompatibilityCheckResult } from '../path-compatibility/path-compatibility-handler.ts';
 import {
-  VAULT_PROBLEMS_OPEN_PROBLEMS_COMMAND_ID,
-  VAULT_PROBLEMS_PLUGIN_ID,
-  VAULT_PROBLEMS_PLUGIN_NAME
-} from '../sibling-plugins/vault-problems.ts';
+  VAULT_CARETAKER_OPEN_PROBLEMS_COMMAND_ID,
+  VAULT_CARETAKER_PLUGIN_ID,
+  VAULT_CARETAKER_PLUGIN_NAME
+} from '../sibling-plugins/vault-caretaker.ts';
 import {
   ConsistencyCheckResult,
   LinksHandler
@@ -119,7 +119,7 @@ export class ConsistentAttachmentsAndLinksComponent extends LayoutReadyComponent
     const pathCompatibility = new PathCompatibilityCheckResult();
     this.pathCompatibilityHandler.check(pathCompatibility);
 
-    // With `Vault Problems` enabled, the same findings are live in its view. The report is still written, as a
+    // With `Vault Caretaker` enabled, the same findings are live in its view. The report is still written, as a
     // shareable record, but its first line and a notice point there.
     const isVaultProblemsEnabled = this.isVaultProblemsEnabled();
     const pointer = isVaultProblemsEnabled ? t(($) => $.vaultProblems.report.pointer) : '';
@@ -190,7 +190,7 @@ export class ConsistentAttachmentsAndLinksComponent extends LayoutReadyComponent
    * Enabled, not merely installed: a disabled plugin has no command to run.
    */
   private isVaultProblemsEnabled(): boolean {
-    return getInstalledPluginState({ app: this.app, pluginId: VAULT_PROBLEMS_PLUGIN_ID }) === InstalledPluginState.Enabled;
+    return getInstalledPluginState({ app: this.app, pluginId: VAULT_CARETAKER_PLUGIN_ID }) === InstalledPluginState.Enabled;
   }
 
   private async saveAllOpenNotes(): Promise<void> {
@@ -240,12 +240,12 @@ export class ConsistentAttachmentsAndLinksComponent extends LayoutReadyComponent
 
   private showVaultProblemsNotice(): void {
     this.pluginNoticeComponent.showNotice(createFragment((f) => {
-      appendCodeBlock(f, VAULT_PROBLEMS_PLUGIN_NAME);
+      appendCodeBlock(f, VAULT_CARETAKER_PLUGIN_NAME);
       f.appendText(t(($) => $.vaultProblems.notice.message));
       f.createEl('br');
       f.createEl('button', { text: t(($) => $.vaultProblems.notice.openProblems) }, (button) => {
         button.addEventListener('click', () => {
-          this.app.commands.executeCommandById(VAULT_PROBLEMS_OPEN_PROBLEMS_COMMAND_ID);
+          this.app.commands.executeCommandById(VAULT_CARETAKER_OPEN_PROBLEMS_COMMAND_ID);
         });
       });
     }));

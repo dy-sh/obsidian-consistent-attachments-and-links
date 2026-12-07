@@ -57,7 +57,7 @@ A copy of the vault ships with every release. You can access it via any of the f
 - **Settings**, including which platforms the path repair enforces. [05 Settings](<./demo-vault/05 Settings.md>)
 - **Obsidian's own settings matter too** — link format, attachment location — and the vault explains which ones to change and why. [06 Recommended Obsidian settings](<./demo-vault/06 Recommended Obsidian settings.md>)
 
-**Want the problems live instead of in a report?** [`Vault Problems`](https://github.com/mnaoumov/obsidian-vault-problems) checks every category of the consistency report as you edit, through the same shared code, and lists the problems in one view with quick fixes. With it enabled, **Check vault consistency** still writes the report, opens it with a pointer to that view, and shows a notice whose **Open Problems** button opens it. Only the check for names stored in decomposed Unicode (NFD) stays here alone.
+**Want the problems live instead of in a report?** [`Vault Caretaker`](https://github.com/mnaoumov/obsidian-vault-caretaker) checks every category of the consistency report as you edit, through the same shared code, and lists the problems in one view with quick fixes. With it enabled, **Check vault consistency** still writes the report, opens it with a pointer to that view, and shows a notice whose **Open Problems** button opens it. Only the check for names stored in decomposed Unicode (NFD) stays here alone.
 
 ## Where the old features went
 
@@ -85,7 +85,7 @@ A copy of the vault ships with every release. You can access it via any of the f
 | [`Sync-safe file names`](https://community.obsidian.md/plugins/sync-safe-file-names) | Automatic cross-device character replacement on create/rename | Broader repair: on command; lengths, reserved names, Unicode form; original names retained |
 | [`Vault Link Check`](https://community.obsidian.md/plugins/vault-link-check) | Typo/alias suggestions; separates planned notes from broken links | Alternative repair evidence: `git` history, renamed folders and aliases; click to apply |
 | [`Vault Inspector`](https://community.obsidian.md/plugins/vault-inspector) | Broken links, headings and blocks; orphan attachments; duplicates; empty notes; optional external URL checks; frontmatter types; large files | Narrower vault-health scope, stricter links: reports written paths Obsidian still resolves; adds path compatibility and misplaced attachments |
-| [`Vault Problems`](https://community.obsidian.md/plugins/vault-problems) (my plugin) | Live analysis on every change; automatic repairs with Undo; Problems view and editor underlines with quick fixes; syntax checks | Same checks as a one-off report note: `Vault Problems` runs them live; adds the on-disk Unicode-form repair |
+| [`Vault Caretaker`](https://community.obsidian.md/plugins/vault-caretaker) (my plugin) | Live analysis on every change; automatic repairs with Undo; Problems view and editor underlines with quick fixes; syntax checks | Same checks as a one-off report note: `Vault Caretaker` runs them live; adds the on-disk Unicode-form repair |
 
 Last searched for similar plugins on 2026-11-25.
 
