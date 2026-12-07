@@ -39,6 +39,10 @@ import {
   CUSTOM_ATTACHMENT_LOCATION_PLUGIN_ID,
   CUSTOM_ATTACHMENT_LOCATION_PLUGIN_NAME
 } from './sibling-plugins/custom-attachment-location.ts';
+import {
+  VAULT_CARETAKER_PLUGIN_ID,
+  VAULT_CARETAKER_PLUGIN_NAME
+} from './sibling-plugins/vault-caretaker.ts';
 
 const PLUGIN_NAME = 'Consistent Attachments and Links';
 
@@ -128,10 +132,31 @@ export class Plugin extends PluginBase {
       })
     );
 
+    // This plugin is deprecated in favour of `Vault Caretaker`, which checks every category of the report live and
+    // imports this plugin's settings (from its 2.1.0). Everything here keeps working, so a user who has not moved
+    // yet loses nothing; the suggestion only points the way. Asked on load for every user until declined.
+    const vaultCaretakerSuggestionComponent = this.addChild(
+      new PluginSuggestionComponent({
+        app: this.app,
+        isSuggestionDeclined: (): boolean => pluginSettingsComponent.settings.isVaultCaretakerSuggestionDeclined,
+        pluginNoticeComponent: this.pluginNoticeComponent,
+        pluginSettingsComponent,
+        reason: createVaultCaretakerSuggestionReason(),
+        setSuggestionDeclined: async (isDeclined): Promise<void> => {
+          await pluginSettingsComponent.editAndSave((settings) => {
+            settings.isVaultCaretakerSuggestionDeclined = isDeclined;
+          });
+        },
+        suggestedPluginId: VAULT_CARETAKER_PLUGIN_ID,
+        suggestedPluginName: VAULT_CARETAKER_PLUGIN_NAME
+      })
+    );
+
     const pluginSettingsTab = new PluginSettingsTab({
       plugin: this,
       pluginSettingsComponent,
-      pluginSuggestionComponent
+      pluginSuggestionComponent,
+      vaultCaretakerSuggestionComponent
     });
 
     this.addChild(
@@ -286,5 +311,19 @@ function createSuggestionReason(): DocumentFragment {
       ' does: it collects a note\'s attachments into the note\'s attachment folder, on command or as you'
         + ' edit, and moves a misplaced attachment to its proper folder.'
     );
+  });
+}
+
+function createVaultCaretakerSuggestionReason(): DocumentFragment {
+  return createFragment((f) => {
+    appendCodeBlock(f, PLUGIN_NAME);
+    f.appendText(' is deprecated. ');
+    appendCodeBlock(f, VAULT_CARETAKER_PLUGIN_NAME);
+    f.appendText(
+      ' replaces it: it checks every category of the consistency report as you edit, lists the problems in one'
+        + ' view with quick fixes, and offers to import these settings. Once it is enabled, uninstall '
+    );
+    appendCodeBlock(f, PLUGIN_NAME);
+    f.appendText('.');
   });
 }

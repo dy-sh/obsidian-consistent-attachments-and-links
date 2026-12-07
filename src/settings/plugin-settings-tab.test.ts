@@ -56,6 +56,8 @@ const originalAddToggle = SettingEx.prototype.addToggle;
 // What the stubbed suggestion component reports, so a test can put the tab in either state.
 let suggestedPluginState: SuggestedPluginState = SuggestedPluginState.NotInstalled;
 const renderBanner = vi.fn();
+let vaultCaretakerState: SuggestedPluginState = SuggestedPluginState.NotInstalled;
+const renderVaultCaretakerBanner = vi.fn();
 
 async function createTab(): Promise<CreatedTab> {
   const app = App.createConfigured__();
@@ -83,6 +85,10 @@ async function createTab(): Promise<CreatedTab> {
     pluginSuggestionComponent: strictProxy<PluginSuggestionComponent>({
       getSuggestedPluginState: () => suggestedPluginState,
       renderBanner
+    }),
+    vaultCaretakerSuggestionComponent: strictProxy<PluginSuggestionComponent>({
+      getSuggestedPluginState: () => vaultCaretakerState,
+      renderBanner: renderVaultCaretakerBanner
     })
   });
 
@@ -95,12 +101,15 @@ function getSettingNames(tab: PluginSettingsTab): string[] {
   return tab.getSettingDefinitions().map((definition) => 'name' in definition ? definition.name : '');
 }
 
-function isBannerVisible(tab: PluginSettingsTab): boolean {
-  const [firstDefinition] = tab.getSettingDefinitions();
-  if (!firstDefinition || !('visible' in firstDefinition) || typeof firstDefinition.visible !== 'function') {
-    throw new TypeError('The first row is not the suggestion banner.');
+const VAULT_CARETAKER_BANNER_ROW = 0;
+const CUSTOM_ATTACHMENT_LOCATION_BANNER_ROW = 1;
+
+function isBannerVisible(tab: PluginSettingsTab, rowIndex: number): boolean {
+  const definition = tab.getSettingDefinitions()[rowIndex];
+  if (!definition || !('visible' in definition) || typeof definition.visible !== 'function') {
+    throw new TypeError(`Row ${String(rowIndex)} is not a suggestion banner.`);
   }
-  return firstDefinition.visible();
+  return definition.visible();
 }
 
 /**
@@ -125,6 +134,7 @@ describe('PluginSettingsTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     suggestedPluginState = SuggestedPluginState.NotInstalled;
+    vaultCaretakerState = SuggestedPluginState.NotInstalled;
   });
 
   afterEach(() => {
@@ -172,22 +182,33 @@ describe('PluginSettingsTab', () => {
 
   // The banner has to be a row: Obsidian never calls `display()` once the declarative definitions are
   // non-empty, so a row is the only place it can go.
-  it('should carry the Custom Attachment Location suggestion banner as its first row', async () => {
+  // The deprecation banner comes first: it is what every user of this plugin should act on.
+  it('should carry the Vault Caretaker banner first and the Custom Attachment Location banner second', async () => {
     const { tab } = await createTab();
-    expect(getSettingNames(tab)[0]).toBe('');
+    expect(getSettingNames(tab).slice(0, 2)).toStrictEqual(['', '']);
+    expect(renderVaultCaretakerBanner).toHaveBeenCalledOnce();
     expect(renderBanner).toHaveBeenCalledOnce();
   });
 
-  it('should show the suggestion banner while the suggested plugin is not enabled', async () => {
+  it('should show both suggestion banners while the suggested plugins are not enabled', async () => {
     const { tab } = await createTab();
-    expect(isBannerVisible(tab)).toBe(true);
+    expect(isBannerVisible(tab, VAULT_CARETAKER_BANNER_ROW)).toBe(true);
+    expect(isBannerVisible(tab, CUSTOM_ATTACHMENT_LOCATION_BANNER_ROW)).toBe(true);
   });
 
   // Nothing to suggest once it is installed and running, so the row takes no space.
-  it('should hide the suggestion banner once the suggested plugin is enabled', async () => {
+  it('should hide the Custom Attachment Location banner once that plugin is enabled', async () => {
     suggestedPluginState = SuggestedPluginState.Enabled;
     const { tab } = await createTab();
-    expect(isBannerVisible(tab)).toBe(false);
+    expect(isBannerVisible(tab, CUSTOM_ATTACHMENT_LOCATION_BANNER_ROW)).toBe(false);
+    expect(isBannerVisible(tab, VAULT_CARETAKER_BANNER_ROW)).toBe(true);
+  });
+
+  it('should hide the Vault Caretaker banner once that plugin is enabled', async () => {
+    vaultCaretakerState = SuggestedPluginState.Enabled;
+    const { tab } = await createTab();
+    expect(isBannerVisible(tab, VAULT_CARETAKER_BANNER_ROW)).toBe(false);
+    expect(isBannerVisible(tab, CUSTOM_ATTACHMENT_LOCATION_BANNER_ROW)).toBe(true);
   });
 
   it('should render the external-attachment settings, with the three modes in order', async () => {

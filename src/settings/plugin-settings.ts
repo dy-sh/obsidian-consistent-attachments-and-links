@@ -53,6 +53,14 @@ export class PluginSettings {
   public isCustomAttachmentLocationSuggestionDeclined = false;
 
   /**
+   * Whether the user has already declined the suggestion to install `Vault Caretaker`, which replaces this
+   * deprecated plugin.
+   *
+   * Like {@link isCustomAttachmentLocationSuggestionDeclined}, only the load-time notice honours it.
+   */
+  public isVaultCaretakerSuggestionDeclined = false;
+
+  /**
    * The length, in characters, of the longest vault root path this vault is expected to live under.
    *
    * `0` means the running vault's real root, which is what makes the on-machine check exact with nothing

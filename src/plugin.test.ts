@@ -85,6 +85,7 @@ const hoisted = vi.hoisted(() => {
   const mockSettings = {
     isCustomAttachmentLocationSuggestionDeclined: false,
     isPathIgnored: vi.fn((): boolean => false),
+    isVaultCaretakerSuggestionDeclined: false,
     proposedCollectSettings: null as MigratableCollectSettings | null,
     proposedRenameDeleteSettings: null as MigratableSettings | null
   };
@@ -287,10 +288,10 @@ function seedOnRawTarget(strictProxiedObject: object, key: string, value: unknow
   castTo<Record<string, unknown>>(rawTarget)[key] = value;
 }
 
-function suggestionParams(): PluginSuggestionComponentParams {
-  const call = pluginSuggestionStub.mock.calls[0];
+function suggestionParams(suggestedPluginId = 'obsidian-custom-attachment-location'): PluginSuggestionComponentParams {
+  const call = pluginSuggestionStub.mock.calls.find(([params]) => params.suggestedPluginId === suggestedPluginId);
   if (!call) {
-    throw new Error('PluginSuggestionComponent was not constructed.');
+    throw new Error(`PluginSuggestionComponent was not constructed for ${suggestedPluginId}.`);
   }
   return call[0];
 }
@@ -322,6 +323,7 @@ describe('Plugin', { timeout: PLUGIN_SUITE_TIMEOUT_IN_MILLISECONDS }, () => {
     hoisted.mockSettings.proposedRenameDeleteSettings = null;
     hoisted.mockSettings.proposedCollectSettings = null;
     hoisted.mockSettings.isCustomAttachmentLocationSuggestionDeclined = false;
+    hoisted.mockSettings.isVaultCaretakerSuggestionDeclined = false;
     hoisted.mockSettings.isPathIgnored.mockReturnValue(false);
     nextCommandHandlerIndex = 0;
 
@@ -553,6 +555,30 @@ describe('Plugin', { timeout: PLUGIN_SUITE_TIMEOUT_IN_MILLISECONDS }, () => {
 
       expect(hoisted.editAndSave).toHaveBeenCalledOnce();
       expect(hoisted.mockSettings.isCustomAttachmentLocationSuggestionDeclined).toBe(true);
+    });
+
+    // Deprecated in favour of it: every user is asked on load until they decline.
+    it('should suggest Vault Caretaker as the replacement', async () => {
+      await createLoadedPlugin();
+      const params = suggestionParams('vault-caretaker');
+      expect(params.suggestedPluginName).toBe('Vault Caretaker');
+      expect(reasonText(params.reason)).toContain('is deprecated');
+      expect(reasonText(params.reason)).toContain('offers to import these settings');
+      expect(reasonCodeNames(params.reason)).toEqual(['Consistent Attachments and Links', 'Vault Caretaker', 'Consistent Attachments and Links']);
+      expect(params.isSuggestionDeclined()).toBe(false);
+
+      hoisted.mockSettings.isVaultCaretakerSuggestionDeclined = true;
+      expect(params.isSuggestionDeclined()).toBe(true);
+    });
+
+    it('should persist a Vault Caretaker decline', async () => {
+      await createLoadedPlugin();
+      hoisted.editAndSave.mockClear();
+
+      await suggestionParams('vault-caretaker').setSuggestionDeclined(true);
+
+      expect(hoisted.editAndSave).toHaveBeenCalledOnce();
+      expect(hoisted.mockSettings.isVaultCaretakerSuggestionDeclined).toBe(true);
     });
   });
 });
