@@ -1,10 +1,10 @@
 /**
  * @file
  *
- * With `Vault Problems` enabled, `Check vault consistency` still writes the report, opens it with a line pointing to
+ * With `Vault Caretaker` enabled, `Check vault consistency` still writes the report, opens it with a line pointing to
  * that plugin's live view, and shows a notice whose `Open Problems` button runs that plugin's command.
  *
- * `Vault Problems` is not installed here. The pointer reads only two things of it, both registry records rather
+ * `Vault Caretaker` is not installed here. The pointer reads only two things of it, both registry records rather
  * than code: its id in `app.plugins.enabledPlugins`, and its `open-problems` command. So the closure marks the id
  * enabled in memory and registers a stand-in command under the real id that records being run, then puts both
  * back. A second run with the id cleared is the control: no pointer and no notice.
@@ -21,9 +21,9 @@ import {
 } from 'vitest';
 
 const CONSISTENCY_COMMAND_ID = 'consistent-attachments-and-links:check-consistency';
-const OPEN_PROBLEMS_COMMAND_ID = 'vault-problems:open-problems';
+const OPEN_PROBLEMS_COMMAND_ID = 'vault-caretaker:open-problems';
 const REPORT_PATH = 'consistency-report.md';
-const VAULT_PROBLEMS_PLUGIN_ID = 'vault-problems';
+const VAULT_CARETAKER_PLUGIN_ID = 'vault-caretaker';
 
 // The closure declares seven waits, so this is charged seven times against the transport's ~30 s cap.
 const WAIT_TIMEOUT_IN_MILLISECONDS = 4000;
@@ -37,7 +37,7 @@ interface ProbeResult {
   readonly reportText: string;
 }
 
-describe('Consistency report: pointer to Vault Problems', () => {
+describe('Consistency report: pointer to Vault Caretaker', () => {
   it('writes the report with a pointer line, and its notice button runs the Open Problems command', async () => {
     const result = await evalInObsidian({
       async callback({
@@ -52,7 +52,7 @@ describe('Consistency report: pointer to Vault Problems', () => {
         let openProblemsRunCount = 0;
 
         function findPointerNotices(): HTMLElement[] {
-          return [...document.querySelectorAll<HTMLElement>('.notice')].filter((notice) => [...notice.querySelectorAll('code')].some((code) => code.textContent === 'Vault Problems'));
+          return [...document.querySelectorAll<HTMLElement>('.notice')].filter((notice) => [...notice.querySelectorAll('code')].some((code) => code.textContent === 'Vault Caretaker'));
         }
 
         async function trashReport(): Promise<void> {
@@ -106,7 +106,7 @@ describe('Consistency report: pointer to Vault Problems', () => {
             openProblemsRunCount++;
           },
           id: openProblemsCommandId,
-          name: 'Vault Problems: Open Problems'
+          name: 'Vault Caretaker: Open Problems'
         });
 
         try {
@@ -114,7 +114,7 @@ describe('Consistency report: pointer to Vault Problems', () => {
           const reportText = await runCheck();
 
           await waitUntil({
-            message: 'the Vault Problems notice did not appear',
+            message: 'the Vault Caretaker notice did not appear',
             predicate: () => findPointerNotices().length > 0,
             timeoutInMilliseconds: waitTimeoutInMilliseconds
           });
@@ -176,18 +176,18 @@ describe('Consistency report: pointer to Vault Problems', () => {
         consistencyCommandId: CONSISTENCY_COMMAND_ID,
         openProblemsCommandId: OPEN_PROBLEMS_COMMAND_ID,
         reportPath: REPORT_PATH,
-        vaultProblemsPluginId: VAULT_PROBLEMS_PLUGIN_ID,
+        vaultProblemsPluginId: VAULT_CARETAKER_PLUGIN_ID,
         waitTimeoutInMilliseconds: WAIT_TIMEOUT_IN_MILLISECONDS
       },
       vaultPath: getTemporaryVault().path
     });
 
-    expect(result.reportText.startsWith('> [!TIP]\n> `Vault Problems` shows these problems live')).toBe(true);
+    expect(result.reportText.startsWith('> [!TIP]\n> `Vault Caretaker` shows these problems live')).toBe(true);
     expect(result.reportText).toMatch(/^# Bad links/mu);
-    expect(result.noticeText).toContain('Vault Problems shows these problems live, as you edit, with quick fixes.');
+    expect(result.noticeText).toContain('Vault Caretaker shows these problems live, as you edit, with quick fixes.');
     expect(result.noticeButtonText).toBe('Open Problems');
     expect(result.openProblemsRunCount).toBe(1);
-    expect(result.controlReportText).not.toContain('Vault Problems');
+    expect(result.controlReportText).not.toContain('Vault Caretaker');
     expect(result.controlNoticeCount).toBe(0);
   }, 180_000);
 });

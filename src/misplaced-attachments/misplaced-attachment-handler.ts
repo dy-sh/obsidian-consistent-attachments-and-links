@@ -10,7 +10,7 @@
  *
  * **The judgement is `@mnaoumov/obsidian-lib/misplaced-attachment`'s, not this file's.** That module decides
  * whether an attachment sits in a note's folder (folder against folder, asked once per reference, folder-only,
- * for the REAL attachment) and collects the verdicts in a `MisplacedAttachmentIndex`, so `Vault Problems` and
+ * for the REAL attachment) and collects the verdicts in a `MisplacedAttachmentIndex`, so `Vault Caretaker` and
  * this report cannot disagree. What stays here is this plugin's settings, handed to it as predicates, and the
  * rendering of the report section.
  */

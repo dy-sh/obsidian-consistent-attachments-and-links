@@ -80,7 +80,7 @@ export const defaultTranslations = {
       openProblems: 'Open Problems'
     },
     report: {
-      pointer: '> [!TIP]\n> `Vault Problems` shows these problems live, as you edit, with quick fixes. Run its `Open Problems` command to see them.\n\n'
+      pointer: '> [!TIP]\n> `Vault Caretaker` shows these problems live, as you edit, with quick fixes. Run its `Open Problems` command to see them.\n\n'
     }
   }
 } as const satisfies DefaultTranslationsBase;

@@ -289,7 +289,7 @@ describe('ConsistentAttachmentsAndLinksComponent', () => {
       expect(text.indexOf('Misplaced attachments\n')).toBeGreaterThan(text.indexOf('Bad frontmatter links\n'));
     });
 
-    it('should neither point to Vault Problems nor show its notice while that plugin is not enabled', async () => {
+    it('should neither point to Vault Caretaker nor show its notice while that plugin is not enabled', async () => {
       await initI18N(translationsMap);
       const component = createComponent();
       const modifySpy = vi.spyOn(app.vault, 'modify').mockResolvedValue();
@@ -299,13 +299,13 @@ describe('ConsistentAttachmentsAndLinksComponent', () => {
 
       const text = modifySpy.mock.calls[0]?.[1] ?? '';
       expect(text.startsWith('Bad links\n')).toBe(true);
-      expect(text).not.toContain('Vault Problems');
+      expect(text).not.toContain('Vault Caretaker');
       expect(mockPluginNoticeComponent.showNotice).not.toHaveBeenCalled();
     });
 
-    it('should still write the report, opened by a pointer to Vault Problems, and offer its view in a notice', async () => {
+    it('should still write the report, opened by a pointer to Vault Caretaker, and offer its view in a notice', async () => {
       await initI18N(translationsMap);
-      app.plugins.enabledPlugins.add('vault-problems');
+      app.plugins.enabledPlugins.add('vault-caretaker');
       const component = createComponent();
       const modifySpy = vi.spyOn(app.vault, 'modify').mockResolvedValue();
       vi.spyOn(app.workspace, 'openLinkText').mockResolvedValue();
@@ -320,18 +320,18 @@ describe('ConsistentAttachmentsAndLinksComponent', () => {
       await component.checkConsistency();
 
       const text = modifySpy.mock.calls[0]?.[1] ?? '';
-      expect(text.startsWith('> [!TIP]\n> `Vault Problems` shows these problems live')).toBe(true);
+      expect(text.startsWith('> [!TIP]\n> `Vault Caretaker` shows these problems live')).toBe(true);
       expect(text).toContain('Bad links\n');
       expect(text).toContain('Misplaced attachments\n');
 
       expect(mockPluginNoticeComponent.showNotice).toHaveBeenCalledTimes(1);
       const message = castTo<DocumentFragment>(vi.mocked(mockPluginNoticeComponent.showNotice).mock.calls[0]?.[0]);
-      expect(message.querySelector('code')?.textContent).toBe('Vault Problems');
+      expect(message.querySelector('code')?.textContent).toBe('Vault Caretaker');
       const button = ensureNonNullable(message.querySelector('button'));
       expect(button.textContent).toBe('Open Problems');
       expect(executedCommandIds).toStrictEqual([]);
       button.click();
-      expect(executedCommandIds).toStrictEqual(['vault-problems:open-problems']);
+      expect(executedCommandIds).toStrictEqual(['vault-caretaker:open-problems']);
     });
 
     it('should hand the misplaced-attachment handler and its bucket to the links handler', async () => {
