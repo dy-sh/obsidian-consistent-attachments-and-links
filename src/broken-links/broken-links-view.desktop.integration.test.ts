@@ -148,6 +148,13 @@ describe('Fix broken links view', () => {
           });
         }
 
+        // A notice is no dialog, and the plugin's `Vault Caretaker` suggestion sits in the top-right corner, right over
+        // the group's button, so the trusted click would land on the notice. Hidden, it leaves the hit test. It stays
+        // hidden until the fix is seen: the click resolves before Electron delivers it, so an earlier removal brings
+        // the notice back under the pointer.
+        const noticeStyle = createEl('style');
+        noticeStyle.textContent = '.notice-container { display: none; }';
+
         try {
           await app.vault.createFolder(newFolder);
           await app.vault.create(`${newFolder}/!.md`, 'Folder note\n');
@@ -176,6 +183,7 @@ describe('Fix broken links view', () => {
             throw new Error('The group has no Fix all like this button');
           }
           await dismissDialogs();
+          document.head.append(noticeStyle);
           button.scrollIntoView();
           await clickElement({ element: button });
 
@@ -194,6 +202,7 @@ describe('Fix broken links view', () => {
             viewTextAfterFix: getViewEl()?.textContent ?? ''
           };
         } finally {
+          noticeStyle.remove();
           app.workspace.detachLeavesOfType(viewType);
           const existing = app.vault.getAbstractFileByPath(folder);
           if (existing) {
