@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 5.6.0
+
+This release deprecates `Consistent Attachments and Links` in favour of `Vault Caretaker`. Every feature keeps working, and the plugin now suggests `Vault Caretaker`, which checks the same categories as you edit and can import these settings. This release has 6 new features, 2 fixes and 4 documentation changes. Maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- deprecate in favour of `Vault Caretaker`: a suggestion notice and settings banner, and a README section that maps each command to its new home
+- **consistency-check:** point the report at `Vault Caretaker` when it is enabled, and share its checks through `@mnaoumov/obsidian-lib`
+- **path-compatibility:** review the planned renames before fixing incompatible paths
+- **path-compatibility:** per-character replacements for forbidden characters
+- **path-compatibility:** remember the Windows vault root length for other devices
+- **path-compatibility:** report case-only and Unicode-form name collisions in one folder
+
+### Fixed
+
+- **html-problems:** keep a multi-line HTML snippet inside its report callout
+- **consistency-check:** show the command name as code in the backup warning
+
+### Documentation
+
+- recommend `Advanced Metadata Cache` for speed
+- write command names as code, and say the `Open demo vault` command is desktop-only
+- **readme:** refresh the See also comparison
+- **readme:** show Obsidian downloads and the minimum Obsidian version instead of the release downloads badge
+
 ## 5.5.0
 
 This release has 1 new feature, 1 fix and 1 documentation change. 4 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
