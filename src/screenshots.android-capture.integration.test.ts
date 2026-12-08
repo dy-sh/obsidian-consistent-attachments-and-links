@@ -63,6 +63,7 @@ import {
 import { getTemporaryVault } from 'obsidian-integration-testing/vitest-global-setup-plugin';
 import sharp from 'sharp';
 import {
+  afterAll,
   beforeAll,
   describe,
   expect,
@@ -157,7 +158,7 @@ beforeAll(async () => {
   await vault.syncToDevice();
 
   await evalInObsidian({
-    async callback({ app, badNameNotePath, fontSizeInPixels, lib: { waitUntil }, subjectNotePath }) {
+    async callback({ app, badNameNotePath, fontSizeInPixels, lib: { useVaultConfig, waitUntil }, subjectNotePath }) {
       const SETTLE_TIMEOUT_IN_MILLISECONDS = 20_000;
       const SETTLE_DELAY_IN_MILLISECONDS = 1000;
 
@@ -191,21 +192,28 @@ beforeAll(async () => {
 
       // Small enough that a four-level tree and a `../attachments/diagram.png`
       // path both fit a 450dp screen without wrapping.
-      app.vault.setConfig('baseFontSize', fontSizeInPixels);
-      app.updateFontSize();
-
+      //
       // The report judges an attachment against the folder OBSIDIAN is configured
       // to use, so the folder shot 3 names as proper is this setting's doing.
-      app.vault.setConfig('attachmentFolderPath', './assets');
-
+      //
       // The two settings the plugin's own "Recommended Obsidian settings" note
       // asks for. They decide what Obsidian WRITES when shot 2's rename rewrites
       // the link to the repaired note: left at Obsidian's defaults, that is a bare
       // name only Obsidian's search can resolve — the very thing the listing claims
       // to fix.
-      app.vault.setConfig('useMarkdownLinks', true);
-      app.vault.setConfig('newLinkFormat', 'relative');
-      app.vault.setConfig('showInlineTitle', false);
+      //
+      // Set through the harness rather than `vault.setConfig`, so a late
+      // `vault.reloadConfig` cannot undo them between this closure and the shots.
+      await useVaultConfig({
+        values: {
+          attachmentFolderPath: './assets',
+          baseFontSize: fontSizeInPixels,
+          newLinkFormat: 'relative',
+          showInlineTitle: false,
+          useMarkdownLinks: true
+        }
+      });
+      app.updateFontSize();
       app.updateInlineTitleDisplay();
 
       await sleep(SETTLE_DELAY_IN_MILLISECONDS);
@@ -252,6 +260,15 @@ beforeAll(async () => {
       }
     },
     input: { pluginId: PLUGIN_ID },
+    vaultPath: vaultPath()
+  });
+});
+
+afterAll(async () => {
+  await evalInObsidian({
+    async callback({ lib: { getVaultConfigOverride } }) {
+      await getVaultConfigOverride()?.restore();
+    },
     vaultPath: vaultPath()
   });
 });
