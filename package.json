@@ -40,25 +40,24 @@
     "version": "jiti scripts/version.ts"
   },
   "overrides": {
-    "@puppeteer/browsers": "^3.2.5",
+    "@puppeteer/browsers": "^3.3.1",
     "deepmerge-ts": "^8.0.2",
     "eslint": "$eslint",
-    "eslint-plugin-n": "^18.5.0",
-    "glob": "^14.0.3",
-    "katex": "^0.19.0",
-    "moment": "^2.31.0",
+    "eslint-plugin-n": "^18.6.0",
+    "glob": "^15.0.3",
+    "katex": "^0.19.1",
     "typescript": "6.0.3"
   },
   "dependencies": {
     "@mnaoumov/obsidian-lib": "^13.1.0",
-    "@mnaoumov/typescript-lib": "^4.1.0"
+    "@mnaoumov/typescript-lib": "^4.2.0"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
-    "@mnaoumov/obsidian-dev-toolkit": "^14.1.0",
-    "@mnaoumov/typescript-dev-toolkit": "^13.1.0",
+    "@mnaoumov/obsidian-dev-toolkit": "^15.0.0",
+    "@mnaoumov/typescript-dev-toolkit": "^14.1.1",
     "@mnaoumov/typescript-test-toolkit": "^1.2.0",
-    "@obsidian-typings/obsidian-public-latest": "^6.65.0",
+    "@obsidian-typings/obsidian-public-latest": "^6.66.0",
     "@total-typescript/ts-reset": "^0.6.1",
     "@tsconfig/strictest": "^2.0.9",
     "@types/node": "^26.6.11",
@@ -72,7 +71,7 @@
     "jsdom": "^31.0.1",
     "nano-staged": "^1.0.2",
     "obsidian": "^1.16.0",
-    "obsidian-integration-testing": "^18.3.0",
+    "obsidian-integration-testing": "^18.4.0",
     "obsidian-test-mocks": "^8.2.0",
     "sharp": "^0.35.6",
     "vitest": "^5.1.2"
