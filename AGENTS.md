@@ -266,9 +266,11 @@ An **exact** version (no `^`) is how a dependency is held back here, and it is a
 
 Today that is one pin: `overrides.typescript` = `6.0.3`, held below TypeScript 7 because `@typescript-eslint`'s parser crashes on the tsgo native API, so type-aware `ESLint` cannot run on 7.
 
-## Security overrides (`katex`, `moment`) and the historical `braces` advisory
+## Security overrides (`katex`) and the historical `braces` advisory
 
-Every override added to clear an advisory carries its reason and its release check in [`pinned-versions.json`](pinned-versions.json), so read them there rather than here: `katex` → `^0.19.0` (GHSA-238p-pmpm-9mq7, reached only through `markdownlint` → `micromark-extension-math`, which never loads KaTeX) and `moment` → `^2.31.0` (GHSA-4p3w-j4w9-5jqw, reached through `eslint-plugin-obsidianmd`'s exact `obsidian` and through `obsidian-test-mocks`; at runtime the plugin uses Obsidian's own copy).
+Every override added to clear an advisory carries its reason and its release check in [`pinned-versions.json`](pinned-versions.json), so read them there rather than here: `katex` → `^0.19.0` (GHSA-238p-pmpm-9mq7, reached only through `markdownlint` → `micromark-extension-math`, which never loads KaTeX).
+
+The `moment` override (GHSA-4p3w-j4w9-5jqw) is gone: it collapsed `eslint-plugin-obsidianmd`'s nested exact `obsidian` 1.12.3, which pinned `moment` 2.29.4, onto the direct `obsidian`'s `moment` 2.31.0. Since `@mnaoumov/obsidian-dev-toolkit` 15 brings `eslint-plugin-obsidianmd` 0.6.0, that nested copy no longer exists, and plain resolution gives one `moment` 2.31.0.
 
 `braces` GHSA-vfj7-8cjw-p6xm was previously reported with no patched release available, so no override was added. On 2026-10-27, the installed tree still contains `braces@3.0.3`, but `npm ci` reports zero vulnerabilities. Keep the historical finding separate from the current audit result; re-check the advisory before adding an override.
 
