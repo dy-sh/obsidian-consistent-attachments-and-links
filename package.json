@@ -28,6 +28,7 @@
     "lint:md": "jiti scripts/lint-md.ts",
     "lint:md:fix": "jiti scripts/lint-md-fix.ts",
     "prepare": "jiti scripts/prepare.ts",
+    "release": "jiti scripts/version.ts",
     "spellcheck": "jiti scripts/spellcheck.ts",
     "test": "jiti scripts/test.ts",
     "test:coverage": "jiti scripts/test-coverage.ts",
@@ -36,8 +37,7 @@
     "test:integration:desktop": "jiti scripts/test-integration-desktop.ts",
     "test:integration:desktop:performance": "jiti scripts/test-integration-desktop-performance.ts",
     "test:integration:no-app": "jiti scripts/test-integration-no-app.ts",
-    "test:watch": "jiti scripts/test-watch.ts",
-    "version": "jiti scripts/version.ts"
+    "test:watch": "jiti scripts/test-watch.ts"
   },
   "overrides": {
     "@puppeteer/browsers": "^3.3.1",
