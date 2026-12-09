@@ -86,6 +86,7 @@ interface ViewTypeView {
 const hoisted = vi.hoisted(() => ({
   mockAlert: vi.fn((..._arguments: unknown[]): Promise<void> => noopAsync()),
   mockCreateFolderSafe: vi.fn((..._arguments: unknown[]): Promise<void> => noopAsync()),
+  mockEnsureMetadataCacheReady: vi.fn((..._arguments: unknown[]): Promise<void> => noopAsync()),
   mockGetMarkdownFilesSorted: vi.fn((): TFile[] => []),
   mockGetOrCreateFile: vi.fn((..._arguments: unknown[]): Promise<TFile> => Promise.resolve(strictProxy<TFile>({ path: 'report.md' })))
 }));
@@ -120,6 +121,11 @@ vi.mock('@mnaoumov/obsidian-lib/file-system', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mnaoumov/obsidian-lib/file-system')>()),
   getOrCreateFile: (...$arguments: unknown[]): Promise<TFile> => hoisted.mockGetOrCreateFile(...$arguments),
   isMarkdownFile: vi.fn(() => true)
+}));
+
+vi.mock('@mnaoumov/obsidian-lib/metadata-cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mnaoumov/obsidian-lib/metadata-cache')>()),
+  ensureMetadataCacheReady: (...$arguments: unknown[]): Promise<void> => hoisted.mockEnsureMetadataCacheReady(...$arguments)
 }));
 
 vi.mock('@mnaoumov/obsidian-lib/modals/alert', () => ({
@@ -245,6 +251,32 @@ describe('ConsistentAttachmentsAndLinksComponent', () => {
   });
 
   describe('checkConsistency', () => {
+    it('should start walking the notes only after the metadata cache is ready', async () => {
+      const component = createComponent();
+      hoisted.mockGetMarkdownFilesSorted.mockReturnValue([strictProxy<TFile>({ path: 'note.md' })]);
+      vi.spyOn(app.vault, 'modify').mockResolvedValue();
+      vi.spyOn(app.workspace, 'openLinkText').mockResolvedValue();
+      let markCacheReady = noop;
+      hoisted.mockEnsureMetadataCacheReady.mockImplementationOnce(() =>
+        new Promise<void>((resolve) => {
+          markCacheReady = resolve;
+        })
+      );
+
+      const consistencyCheck = component.checkConsistency();
+      await sleep(0);
+      await flushAsync();
+
+      expect(hoisted.mockEnsureMetadataCacheReady).toHaveBeenCalledExactlyOnceWith(app);
+      expect(hoisted.mockGetMarkdownFilesSorted).not.toHaveBeenCalled();
+      expect(mockLinksHandler.checkConsistency).not.toHaveBeenCalled();
+
+      markCacheReady();
+      await consistencyCheck;
+
+      expect(mockLinksHandler.checkConsistency).toHaveBeenCalledTimes(1);
+    });
+
     it('should write the consistency report and open it when not already open', async () => {
       const component = createComponent();
       hoisted.mockGetMarkdownFilesSorted.mockReturnValue([strictProxy<TFile>({ path: 'note.md' })]);

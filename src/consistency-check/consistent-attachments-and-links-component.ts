@@ -9,6 +9,7 @@ import { getOrCreateFile } from '@mnaoumov/obsidian-lib/file-system';
 import { appendCodeBlock } from '@mnaoumov/obsidian-lib/html-element';
 import { t } from '@mnaoumov/obsidian-lib/i18n/i18n';
 import { loop } from '@mnaoumov/obsidian-lib/loop';
+import { ensureMetadataCacheReady } from '@mnaoumov/obsidian-lib/metadata-cache';
 import { alert } from '@mnaoumov/obsidian-lib/modals/alert';
 import {
   getInstalledPluginState,
@@ -85,6 +86,10 @@ export class ConsistentAttachmentsAndLinksComponent extends LayoutReadyComponent
   }
 
   public async checkConsistency(): Promise<void> {
+    // The command can run at startup: `obsidian command id=...` from the CLI starts Obsidian and runs it at once.
+    // A vault-wide walk then competes with Obsidian's first index for the main thread and the disk, and judges
+    // links against a cache that is still empty, so it waits for that index to finish first.
+    await ensureMetadataCacheReady(this.app);
     await this.saveAllOpenNotes();
 
     const badLinks = new ConsistencyCheckResult('Bad links');

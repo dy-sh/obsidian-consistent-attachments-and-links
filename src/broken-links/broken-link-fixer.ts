@@ -20,7 +20,10 @@ import {
   splitSubpath
 } from '@mnaoumov/obsidian-lib/link';
 import { loop } from '@mnaoumov/obsidian-lib/loop';
-import { getCacheSafe } from '@mnaoumov/obsidian-lib/metadata-cache';
+import {
+  ensureMetadataCacheReady,
+  getCacheSafe
+} from '@mnaoumov/obsidian-lib/metadata-cache';
 import { getMarkdownFilesSorted } from '@mnaoumov/obsidian-lib/vault';
 import { ensureNonNullable } from '@mnaoumov/typescript-lib/type-guards';
 import {
@@ -133,6 +136,9 @@ export class BrokenLinkFixer {
    */
   public async findBrokenLinks(): Promise<BrokenLink[]> {
     const brokenLinks: FoundBrokenLink[] = [];
+
+    // Like the consistency check, this walk can be started from the CLI before Obsidian's first index has finished.
+    await ensureMetadataCacheReady(this.app);
 
     await loop({
       abortSignal: this.abortSignalComponent.abortSignal,

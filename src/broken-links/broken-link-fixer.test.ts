@@ -19,7 +19,10 @@ import { BrokenLinkEvidenceKind } from '@mnaoumov/obsidian-lib/broken-link-candi
 import { reportBulkOperationProgress } from '@mnaoumov/obsidian-lib/bulk-operation-progress';
 import { PluginNoticeComponent } from '@mnaoumov/obsidian-lib/components/plugin-notice-component';
 import { editReferences } from '@mnaoumov/obsidian-lib/link';
-import { getCacheSafe } from '@mnaoumov/obsidian-lib/metadata-cache';
+import {
+  ensureMetadataCacheReady,
+  getCacheSafe
+} from '@mnaoumov/obsidian-lib/metadata-cache';
 import {
   noop,
   noopAsync
@@ -82,6 +85,7 @@ vi.mock('@mnaoumov/obsidian-lib/bulk-operation-progress', () => ({
 }));
 
 vi.mock('@mnaoumov/obsidian-lib/metadata-cache', () => ({
+  ensureMetadataCacheReady: vi.fn((): Promise<void> => noopAsync()),
   getCacheSafe: vi.fn()
 }));
 
@@ -94,6 +98,7 @@ vi.mock('@mnaoumov/obsidian-lib/desktop-git-runner', () => ({
 }));
 
 const mockEditLinks = vi.mocked(editReferences);
+const mockEnsureMetadataCacheReady = vi.mocked(ensureMetadataCacheReady);
 const mockGetCacheSafe = vi.mocked(getCacheSafe);
 const mockReportBulkOperationProgress = vi.mocked(reportBulkOperationProgress);
 const mockRunBulkOperation = vi.fn(async (params: BulkOperationCommitComponentRunBulkOperationParams<unknown>): Promise<unknown> => await params.operation());
@@ -304,6 +309,27 @@ describe('BrokenLinkFixer', () => {
       } finally {
         castTo<MutablePlatform>(Platform).isDesktop = wasDesktop;
       }
+    });
+
+    it('should look at the notes only after the metadata cache is ready', async () => {
+      let markCacheReady = noop;
+      mockEnsureMetadataCacheReady.mockImplementationOnce(() =>
+        new Promise<void>((resolve) => {
+          markCacheReady = resolve;
+        })
+      );
+
+      const findPromise = createFixer().findBrokenLinks();
+      await noopAsync();
+      await noopAsync();
+
+      expect(mockEnsureMetadataCacheReady).toHaveBeenCalledExactlyOnceWith(app);
+      expect(hoisted.getMarkdownFilesSorted).not.toHaveBeenCalled();
+
+      markCacheReady();
+      await findPromise;
+
+      expect(hoisted.getMarkdownFilesSorted).toHaveBeenCalledTimes(1);
     });
 
     it('should answer no broken links for a clean vault', async () => {
