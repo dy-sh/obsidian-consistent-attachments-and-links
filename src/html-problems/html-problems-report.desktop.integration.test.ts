@@ -27,7 +27,14 @@ const CONSISTENCY_COMMAND_ID = 'consistent-attachments-and-links:check-consisten
 // Four waits on this constant (API, indexed diagnostics, two reports), under the transport's ~30 s closure cap.
 const WAIT_TIMEOUT_IN_MILLISECONDS = 6000;
 
-const CONTENT = 'Text <nonExistingTag>bravo</nonExistingTag> <alpha-widget>charlie</alpha-widget> <b>bold</b>\n\n<script>alert(1)</script>\n\n`<code-example>`\n';
+const PRESENT_IMAGE_PATH = 'html-problems-present.png';
+
+// Line 7 holds resource tags: three whose src the reading view cannot resolve (note-relative, vault-rooted and
+// encoded, double-encoded), an external one, and two that resolve. Line 9 quotes one in code, which is not HTML.
+const CONTENT = 'Text <nonExistingTag>bravo</nonExistingTag> <alpha-widget>charlie</alpha-widget> <b>bold</b>\n\n<script>alert(1)</script>\n\n`<code-example>`\n\n'
+  + '<img src="./html-problems-missing.png"> <img src="!!files/gone/logo%20header.png"> <img src="%25D0%25BA.png"> '
+  + `<img src="https://example.com/x.png"> <img src="./${PRESENT_IMAGE_PATH}"> <img src="${PRESENT_IMAGE_PATH}">\n\n`
+  + '`<img src="in-code.png">`\n';
 
 interface ProbeResult {
   readonly notePath: string;
@@ -36,7 +43,7 @@ interface ProbeResult {
 }
 
 describe('Consistency report: HTML problems', () => {
-  it('reports unknown and sanitized tags from Advanced Metadata Cache, and says when it could not check', async () => {
+  it('reports unknown and sanitized tags and missing resource files from Advanced Metadata Cache, and says when it could not check', async () => {
     const released = await downloadReleasedPlugin({
       pluginId: ADVANCED_METADATA_CACHE_PLUGIN_ID,
       repo: ADVANCED_METADATA_CACHE_REPO,
@@ -55,6 +62,7 @@ describe('Consistency report: HTML problems', () => {
         },
         mainJs,
         manifestJson,
+        presentImagePath,
         waitTimeoutInMilliseconds
       }): Promise<ProbeResult> {
         interface HtmlApi {
@@ -98,6 +106,7 @@ describe('Consistency report: HTML problems', () => {
         await app.vault.adapter.write(`${pluginFolder}/data.json`, JSON.stringify({ isHtmlModuleEnabled: true }));
 
         try {
+          await app.vault.createBinary(presentImagePath, new ArrayBuffer(8));
           await app.vault.create(notePath, content);
           await app.plugins.loadManifests();
           await app.plugins.enablePlugin(advancedMetadataCachePluginId);
@@ -123,6 +132,7 @@ describe('Consistency report: HTML problems', () => {
           await app.vault.adapter.rmdir(pluginFolder, true);
           await app.plugins.loadManifests();
           await trashIfExists(notePath);
+          await trashIfExists(presentImagePath);
           await trashIfExists(reportPath);
         }
       },
@@ -132,6 +142,7 @@ describe('Consistency report: HTML problems', () => {
         content: CONTENT,
         mainJs: released.mainJs,
         manifestJson: released.manifestJson,
+        presentImagePath: PRESENT_IMAGE_PATH,
         waitTimeoutInMilliseconds: WAIT_TIMEOUT_IN_MILLISECONDS
       },
       vaultPath: getTemporaryVault().path
@@ -150,6 +161,14 @@ describe('Consistency report: HTML problems', () => {
     expect(noteBlock).not.toContain('`<alpha-widget>` is not a known HTML element');
     expect(noteBlock).not.toContain('<b>');
     expect(noteBlock).not.toContain('code-example');
+
+    // A resource src is resolved the reading view's way: note-relative, vault-rooted, decoded once.
+    expect(noteBlock).toContain('- (line 7): `<img src="./html-problems-missing.png">` points at a missing file: `./html-problems-missing.png`');
+    expect(noteBlock).toContain('- (line 7): `<img src="!!files/gone/logo%20header.png">` points at a missing file: `!!files/gone/logo header.png`');
+    expect(noteBlock).toContain('- (line 7): `<img src="%25D0%25BA.png">` points at a missing file: `%D0%BA.png`');
+    expect(noteBlock).not.toContain('example.com');
+    expect(noteBlock).not.toContain(PRESENT_IMAGE_PATH);
+    expect(noteBlock).not.toContain('in-code.png');
 
     expect(result.withoutPlugin).toContain('Not checked: needs the `Advanced Metadata Cache` plugin');
     expect(result.withoutPlugin).not.toContain(noteName);

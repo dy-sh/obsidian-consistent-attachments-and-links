@@ -4,8 +4,8 @@
  * The plugin whose shared HTML index answers the report's `HTML problems` section.
  *
  * Only the subset this plugin reads is declared here. That plugin is an Obsidian plugin repo, not an npm package,
- * so its contract cannot be imported: the authoritative copy is `HtmlRange`, `HtmlDiagnostic` and
- * `getHtmlDiagnosticsSafe` in its own `api.d.ts`, published at contract version `1.15.0` (release 2.5.0).
+ * so its contract cannot be imported: the authoritative copy is `HtmlRange`, `HtmlDiagnostic`,
+ * `getHtmlDiagnosticsSafe` and `getHtmlRangesSafe` in its own `api.d.ts`, published at contract version `1.15.0` (release 2.5.0).
  */
 
 import type { Pos } from 'obsidian';
@@ -30,6 +30,12 @@ export interface AdvancedMetadataCacheHtmlApi {
    * `[]` means a completed scan found nothing.
    */
   readonly getHtmlDiagnosticsSafe: (pathOrFile: string) => Promise<HtmlDiagnostic[] | null>;
+
+  /**
+   * Waits for startup reconciliation, then answers the note's indexed HTML candidates: its HTML blocks, and every
+   * tag candidate, the tags inside a block included. `null` means unavailable, as for `getHtmlDiagnosticsSafe`.
+   */
+  readonly getHtmlRangesSafe: (pathOrFile: string) => Promise<HtmlRange[] | null>;
 }
 
 /**
