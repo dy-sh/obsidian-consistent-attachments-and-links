@@ -1,8 +1,9 @@
 /**
  * @file
  *
- * The report's `HTML problems` section: tags Obsidian does not know, and tags its sanitizer changes or removes
- * when it renders a note.
+ * The report's `HTML problems` section: tags Obsidian does not know, tags its sanitizer changes or removes when it
+ * renders a note, and resource tags (`<img>`, `<audio>`, `<video>`, `<source>`) whose `src` points at a vault file
+ * that does not exist.
  *
  * Nothing here parses Markdown or HTML. `Advanced Metadata Cache` keeps one shared, persisted index of each note's
  * HTML candidates and validates them through Obsidian's own `sanitizeHTMLToDom`, so the verdict is the running
@@ -10,13 +11,22 @@
  * that plugin, or with its opt-in `HTML` module off, the section says it did not check rather than reporting
  * nothing, because an empty section would read as a clean vault.
  *
+ * A resource `src` is read and resolved by `@mnaoumov/obsidian-lib/html-resource-references`, the reading view's own
+ * rule, which `Vault Caretaker` shares: a note-relative, vault-rooted or bare-name `src` resolves like a wikilink's
+ * path, and an external one (`https:`, `data:`) is never judged.
+ *
  * It only reports. A candidate is lexical, so it can be a false positive in an unusual Markdown construct, and
- * deleting markup on a candidate's word would lose content.
+ * deleting markup on a candidate's word would lose content. `Fix broken links` does not offer a missing `src`,
+ * because its path rewriter splices link syntax, not HTML attributes.
  */
 
 import type { App } from 'obsidian';
 
 import { getFileOrNull } from '@mnaoumov/obsidian-lib/file-system';
+import {
+  getHtmlResourceSrc,
+  resolveHtmlResourceSrc
+} from '@mnaoumov/obsidian-lib/html-resource-references';
 import { t } from '@mnaoumov/obsidian-lib/i18n/i18n';
 import { generateMarkdownLink } from '@mnaoumov/obsidian-lib/link';
 import { findPluginApi } from '@mnaoumov/obsidian-lib/plugin/plugin-api';
@@ -24,7 +34,8 @@ import { findPluginApi } from '@mnaoumov/obsidian-lib/plugin/plugin-api';
 import type { PluginSettingsComponent } from '../settings/plugin-settings-component.ts';
 import type {
   AdvancedMetadataCacheHtmlApi,
-  HtmlDiagnostic
+  HtmlDiagnostic,
+  HtmlRange
 } from '../sibling-plugins/advanced-metadata-cache.ts';
 
 import {
@@ -38,19 +49,50 @@ import {
   ADVANCED_METADATA_CACHE_PLUGIN_ID
 } from '../sibling-plugins/advanced-metadata-cache.ts';
 
+/**
+ * One finding of the section: a provider diagnostic, or a resource tag whose `src` is missing.
+ */
+export type HtmlProblem = HtmlDiagnostic | MissingHtmlResource;
+
+/**
+ * A resource tag whose vault `src` resolves to no file, as the reading view would leave it.
+ */
+export interface MissingHtmlResource {
+  /**
+   * Always `missing`.
+   */
+  readonly kind: 'missing';
+
+  /**
+   * The linkpath the reading view looked up, after decoding.
+   */
+  readonly linkpath: string;
+
+  /**
+   * The exact tag and its original position.
+   */
+  readonly range: HtmlRange;
+}
+
 interface HtmlProblemHandlerCheckParams {
   readonly htmlProblems: HtmlProblemCheckResult;
   readonly notePath: string;
 }
 
 interface HtmlProblemHandlerConstructorParams {
+  readonly app: App;
   readonly pluginSettingsComponent: PluginSettingsComponent;
 }
 
 /**
- * The section's findings: diagnostics by note, and how many notes the provider could not answer for.
+ * The tags whose `src` the reading view resolves in the vault. An `<iframe>` is not one of them.
  */
-export class HtmlProblemCheckResult extends Map<string, HtmlDiagnostic[]> {
+const RESOURCE_TAG_NAMES = new Set<null | string>(['audio', 'img', 'source', 'video']);
+
+/**
+ * The section's findings: problems by note, and how many notes the provider could not answer for.
+ */
+export class HtmlProblemCheckResult extends Map<string, HtmlProblem[]> {
   /**
    * How many notes the provider answered `null` for: its module is off, or the note is still being indexed.
    *
@@ -69,12 +111,12 @@ export class HtmlProblemCheckResult extends Map<string, HtmlDiagnostic[]> {
     super();
   }
 
-  public add(notePath: string, diagnostics: readonly HtmlDiagnostic[]): void {
-    if (diagnostics.length === 0) {
+  public add(notePath: string, problems: readonly HtmlProblem[]): void {
+    if (problems.length === 0) {
       return;
     }
 
-    const sorted = [...diagnostics].sort((a, b) => a.range.position.start.offset - b.range.position.start.offset || a.kind.localeCompare(b.kind));
+    const sorted = [...problems].sort((a, b) => a.range.position.start.offset - b.range.position.start.offset || a.kind.localeCompare(b.kind));
     this.set(notePath, [...(this.get(notePath) ?? []), ...sorted]);
   }
 
@@ -99,9 +141,9 @@ export class HtmlProblemCheckResult extends Map<string, HtmlDiagnostic[]> {
 
     let $string = `${formatReportHeading(title, countFindings(this.values()), this.size)}\n`;
     const budget = new ReportEntryBudget();
-    for (const [notePath, diagnostics] of this) {
+    for (const [notePath, problems] of this) {
       if (budget.isExhausted) {
-        budget.omit(diagnostics.length);
+        budget.omit(problems.length);
         continue;
       }
 
@@ -111,12 +153,12 @@ export class HtmlProblemCheckResult extends Map<string, HtmlDiagnostic[]> {
       }
 
       const lines: string[] = [];
-      for (const diagnostic of diagnostics) {
+      for (const problem of problems) {
         if (budget.take()) {
-          lines.push(`- ${describeDiagnostic(diagnostic)}`);
+          lines.push(`- ${describeProblem(problem)}`);
         }
       }
-      $string += formatReportCallout(generateMarkdownLink({ app, sourcePathOrFile: reportPath, targetPathOrFile: note }), diagnostics.length, lines);
+      $string += formatReportCallout(generateMarkdownLink({ app, sourcePathOrFile: reportPath, targetPathOrFile: note }), problems.length, lines);
     }
 
     return `${$string}${budget.describeOmission()}${notChecked}`;
@@ -124,12 +166,14 @@ export class HtmlProblemCheckResult extends Map<string, HtmlDiagnostic[]> {
 }
 
 /**
- * Asks `Advanced Metadata Cache` for each note's HTML diagnostics.
+ * Asks `Advanced Metadata Cache` for each note's HTML diagnostics and resource tags, and resolves each resource `src`.
  */
 export class HtmlProblemHandler {
+  private readonly app: App;
   private readonly pluginSettingsComponent: PluginSettingsComponent;
 
   public constructor(params: HtmlProblemHandlerConstructorParams) {
+    this.app = params.app;
     this.pluginSettingsComponent = params.pluginSettingsComponent;
   }
 
@@ -148,7 +192,16 @@ export class HtmlProblemHandler {
       return;
     }
 
-    htmlProblems.add(notePath, diagnostics);
+    const ranges = await api.getHtmlRangesSafe(notePath);
+
+    if (ranges === null) {
+      // An edit landed between the two reads: the diagnostics stand, but the resource tags were not checked.
+      htmlProblems.add(notePath, diagnostics);
+      htmlProblems.markUnchecked();
+      return;
+    }
+
+    htmlProblems.add(notePath, [...diagnostics, ...this.findMissingResources(notePath, ranges)]);
   }
 
   /**
@@ -160,17 +213,44 @@ export class HtmlProblemHandler {
   public createResult(): HtmlProblemCheckResult {
     return new HtmlProblemCheckResult(findHtmlApi());
   }
+
+  private findMissingResources(notePath: string, ranges: readonly HtmlRange[]): MissingHtmlResource[] {
+    const missing: MissingHtmlResource[] = [];
+
+    for (const range of ranges) {
+      // A block contains its own tag ranges, so only the tags are read, and a tag is never judged twice.
+      if (range.kind !== 'tag' || range.isClosing || range.namespace !== 'html' || !RESOURCE_TAG_NAMES.has(range.tagName)) {
+        continue;
+      }
+
+      const src = getHtmlResourceSrc(range.html);
+      if (src === null) {
+        continue;
+      }
+
+      const resolution = resolveHtmlResourceSrc({ app: this.app, sourcePath: notePath, src });
+      if (resolution.isVaultReference && !resolution.file) {
+        missing.push({ kind: 'missing', linkpath: resolution.linkpath, range });
+      }
+    }
+
+    return missing;
+  }
 }
 
-function describeDiagnostic(diagnostic: HtmlDiagnostic): string {
+function describeProblem(problem: HtmlProblem): string {
   const params = {
     // A code span renders a line break as a space anyway, and a break kept here would end the list item:
     // A continuation line that opens `# ` would become a heading.
-    html: diagnostic.range.html.replaceAll('`', '\'').replaceAll(/[ \t]*\r?\n[ \t]*/gu, ' '),
-    line: String(diagnostic.range.position.start.line + 1)
+    html: toCodeSpanText(problem.range.html),
+    line: String(problem.range.position.start.line + 1)
   };
 
-  return diagnostic.kind === 'unknown'
+  if (problem.kind === 'missing') {
+    return t(($) => $.htmlProblems.report.missing, { ...params, linkpath: toCodeSpanText(problem.linkpath) });
+  }
+
+  return problem.kind === 'unknown'
     ? t(($) => $.htmlProblems.report.unknown, params)
     : t(($) => $.htmlProblems.report.sanitized, params);
 }
@@ -185,4 +265,8 @@ function findHtmlApi(): AdvancedMetadataCacheHtmlApi | null {
     // A revoked registry record throws on access: treat it as absent rather than failing the whole report.
     return null;
   }
+}
+
+function toCodeSpanText(text: string): string {
+  return text.replaceAll('`', '\'').replaceAll(/[ \t]*\r?\n[ \t]*/gu, ' ');
 }

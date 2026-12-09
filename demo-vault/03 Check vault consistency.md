@@ -5,7 +5,7 @@ Before repairing anything, you can audit the whole vault without changing a sing
 - Bad (broken) links
 - Bad (broken) embed paths
 - Bad (broken) frontmatter links
-- HTML tags Obsidian does not know, or changes or removes when it renders the note, covered under **HTML problems** below
+- HTML tags Obsidian does not know, or changes or removes when it renders the note, and HTML images and media whose file is missing, covered under **HTML problems** below
 - Paths and names that are invalid on a platform you sync to, covered in [08 Keep paths valid on every platform](<./08 Keep paths valid on every platform.md>)
 - Attachments that sit outside the attachment folder configured for the note that references them
 
@@ -44,7 +44,10 @@ Obsidian renders HTML written in a note, but not all of it. A tag the browser do
 ```markdown
 - (line 1): `<nonExistingTag>` is not a known HTML element
 - (line 3): `<script>` is changed or removed when Obsidian renders it
+- (line 5): `<img src="images/logo.png">` points at a missing file: `images/logo.png`
 ```
+
+An `<img>`, `<audio>`, `<video>` or `<source>` whose `src` names a file in the vault is looked up the way the reading view looks it up: relative to the note (`./`, `../`), from the vault root, or by name alone, after decoding percent-encoding once. When no file answers, the section says so, because the reading view would show a broken image. A `src` such as `https://...` or `data:...` is not a vault file and is not checked.
 
 The verdict is the running Obsidian's own: each tag is passed through the same sanitizer Obsidian renders with, not checked against a list kept in this plugin. A custom element such as `<alpha-widget>` is not called unknown merely because nothing registered it, though the section still says so when the sanitizer drops it. HTML written inside code, inline or fenced, and inside comments is not HTML, and is not checked.
 

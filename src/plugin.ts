@@ -241,7 +241,7 @@ export class Plugin extends PluginBase {
       new ConsistentAttachmentsAndLinksComponent({
         abortSignalComponent: this.abortSignalComponent,
         app: this.app,
-        htmlProblemHandler: new HtmlProblemHandler({ pluginSettingsComponent }),
+        htmlProblemHandler: new HtmlProblemHandler({ app: this.app, pluginSettingsComponent }),
         linksHandler,
         misplacedAttachmentHandler,
         pathCompatibilityHandler,

@@ -6,6 +6,7 @@ export const defaultTranslations = {
   ...obsidianLibEn,
   htmlProblems: {
     report: {
+      missing: '(line {{line}}): `{{html}}` points at a missing file: `{{linkpath}}`',
       noProblems: 'No problems found',
       notChecked: '> [!NOTE]\n> Not checked: {{noteCount}} note(s). `Advanced Metadata Cache` answered nothing for them: its `HTML` module is off, or it is still indexing them. Turn the module on, or check again later.',
       sanitized: '(line {{line}}): `{{html}}` is changed or removed when Obsidian renders it',
