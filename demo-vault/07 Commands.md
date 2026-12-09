@@ -32,7 +32,7 @@ Shown in the command palette as `Undo a bulk operation...`, and offered on deskt
 
 ## Commands that moved
 
-Looking for `Replace All Wiki Links with Markdown Links` or `Convert All Link Paths to Relative`, or one of their three siblings each? They are gone - [Better Markdown Links](https://community.obsidian.md/plugins/better-markdown-links) owns both link style and link paths now, and does it over a wider surface. This plugin reports a link whose written path does not lead to its target; it no longer offers to rewrite one. See [03 Check vault consistency](<./03 Check vault consistency.md>).
+Looking for `Replace All Wiki Links with Markdown Links` or `Convert All Link Paths to Relative`, or one of their three siblings each? They are gone - [Advanced Link Format](https://community.obsidian.md/plugins/better-markdown-links) owns both link style and link paths now, and does it over a wider surface. This plugin reports a link whose written path does not lead to its target; it no longer offers to rewrite one. See [03 Check vault consistency](<./03 Check vault consistency.md>).
 
 Looking for `Delete Empty Folders`? It moved to [Advanced Rename and Delete Handler](https://obsidian.md/plugins?id=advanced-rename-and-delete-handler), which you already have installed because this plugin requires it. The command kept its name and its id, so a hotkey you set for it still works - only the plugin offering it changed. An empty folder is not a link problem, and that plugin has cleaned them up automatically since this one's 4.0.0 anyway, through its **Empty folder behavior** setting; the manual vault-wide sweep now sits beside it.
 
