@@ -1,0 +1,35 @@
+name: Release
+
+# Cuts a release on CI, with the tests first: start it from the Actions tab or with
+# `gh workflow run release.yml -f bump=patch`. The reusable workflow runs the gate on the head of the
+# default branch, prepares the release commit and tag, pushes the tag, builds, attests and publishes
+# the release, and only then fast-forwards the default branch. The desktop integration suite is not
+# run here: it cannot download Obsidian on a Linux runner yet, so run it locally before a release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: major, minor, patch, a pre-release type or an exact version
+        required: true
+        type: string
+      dry-run:
+        description: Run the gate and the release script's dry run, and push nothing
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    uses: mnaoumov/obsidian-dev-toolkit/.github/workflows/obsidian-plugin-release.yml@15.0.0
+    with:
+      bump: ${{ inputs.bump }}
+      dry-run: ${{ inputs.dry-run }}
