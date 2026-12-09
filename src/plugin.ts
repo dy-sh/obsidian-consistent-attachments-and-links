@@ -161,6 +161,7 @@ export class Plugin extends PluginBase {
 
     this.addChild(
       new PluginSettingsTabComponent({
+        gitHubRepo: 'dy-sh/obsidian-consistent-attachments-and-links',
         plugin: this,
         pluginSettingsTab
       })
