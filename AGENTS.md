@@ -18,7 +18,7 @@ The three categories, and where the removed surfaces went:
 
 - **Report, strictly** — bad links, bad embeds, bad frontmatter links, HTML problems, path compatibility, and attachments sitting outside their configured attachment folder.
 - **Repair, narrowly** — `fix-incompatible-paths`, and `fix-broken-links`' path-only repair of a link that leads nowhere, applied only on the user's click.
-- **Never rewrite** — link style went to `Better Markdown Links`, attachment placement to `Custom Attachment Location`, folder cleanup to `Advanced Rename and Delete Handler`.
+- **Never rewrite** — link style went to `Advanced Link Format`, attachment placement to `Custom Attachment Location`, folder cleanup to `Advanced Rename and Delete Handler`.
 
 **Two paraphrases of this that are FALSE.** Both were proposed during the 2026-09-02 scope design and rejected against the code; do not re-derive them:
 
@@ -60,7 +60,7 @@ The `bulk-delete.desktop-performance.integration.test.ts` suite and its vault ge
 
 The original author built this plugin to **force a vault's migration to Markdown links**. That stopped being a requirement (owner, 2026-09-01), and the whole surface was removed: the four `Replace all wiki…` command handlers, `LinksHandler.replaceAllNoteWikilinksWithMarkdownLinks`, the first two steps of `reorganizeVault`, and the `Wiki links` / `Wiki embeds` buckets of the consistency report.
 
-[Better Markdown Links](https://community.obsidian.md/plugins/better-markdown-links) owns the conversion. It already reached further — one file, one folder or the whole vault, plus automatic modes — and gained a force-`LinkStyle.Markdown` mode specifically so nothing was lost in the move.
+[Advanced Link Format](https://community.obsidian.md/plugins/better-markdown-links) (named `Better Markdown Links` until its 6.10.0) owns the conversion. It already reached further — one file, one folder or the whole vault, plus automatic modes — and gained a force-`LinkStyle.Markdown` mode specifically so nothing was lost in the move.
 
 **The report buckets went deliberately, not by oversight.** Listing a wikilink under *inconsistencies* IS the forced-migration premise; keeping the audit while dropping the commands would have left the plugin reporting a defect it no longer offers to fix. The report's remaining sections — bad links, bad embeds, bad frontmatter links, path compatibility — are about links that do not resolve, which is a different claim.
 
@@ -75,7 +75,7 @@ What stays, and why it can look like a leftover:
 
 The four `Convert all … paths to relative` commands are gone, and with them `LinksHandler`'s whole rewriting half (`convertAllNoteRefPathsToRelative`, `convertLink`, and the notice and resource-lock dependencies that only `applyFileChanges` needed) and two more steps of `reorganizeVault`. `LinksHandler` is now `checkConsistency` + `isValidLink` + `ConsistencyCheckResult` — a reporter, nothing else.
 
-This was a **scope removal, not a handover**: rewriting a link into a style is the "never rewrite" third of the scope line. `Better Markdown Links` is named in the README and demo vault as where link paths live, but nothing was waiting on it, so unlike the wikilink removal this carried no release gate of its own.
+This was a **scope removal, not a handover**: rewriting a link into a style is the "never rewrite" third of the scope line. `Advanced Link Format` is named in the README and demo vault as where link paths live, but nothing was waiting on it, so unlike the wikilink removal this carried no release gate of its own.
 
 **Issue #151 is the trap here.** It says the plugin's link-rewriting operations must SKIP a file listed in `treatAsAttachmentExtensions`, so the image references `Excalidraw` stores inside a `.excalidraw.md` are never rewritten. `convertAllNoteRefPathsToRelative` was the last thing that honoured it, and it went. Attachment collecting then carried the guarantee alone — and was measured NOT to at first (it picked source notes with the library's plain `isNote`, so a drawing was scanned and rewritten), was fixed through an `isNoteEx` predicate, and then itself left for `Custom Attachment Location` in 5.0.0. The state now is:
 
