@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 6.0.0
+
+This release has 1 breaking change and 1 documentation change.
+
+### Breaking changes
+
+- this plugin is deprecated and now only shows how to move to `Vault Caretaker`
+
+### Documentation
+
+- gloss properties once in the README
+
 ## 5.7.0
 
 This release has 2 new features, 1 fix and 2 documentation changes. 2 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.

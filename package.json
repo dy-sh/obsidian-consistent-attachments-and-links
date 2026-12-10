@@ -1,6 +1,6 @@
 {
   "name": "consistent-attachments-and-links",
-  "version": "5.7.0",
+  "version": "6.0.0",
   "description": "Deprecated: install Vault Caretaker instead. Points to it and does nothing else.",
   "keywords": [],
   "homepage": "https://github.com/dy-sh/obsidian-consistent-attachments-and-links#readme",
