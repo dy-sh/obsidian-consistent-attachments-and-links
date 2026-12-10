@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 5.7.0
+
+This release has 2 new features, 1 fix and 2 documentation changes. 2 maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
+
+### New
+
+- **settings:** link the update notice straight to the repository changelog
+- **html-problems:** report HTML images and media whose src file is missing
+
+### Fixed
+
+- **consistency-check:** wait for the metadata cache before a vault-wide walk
+
+### Documentation
+
+- say properties, not frontmatter, in user-facing text
+- name `Better Markdown Links` by its new name, `Advanced Link Format`
+
 ## 5.6.0
 
 This release deprecates `Consistent Attachments and Links` in favour of `Vault Caretaker`. Every feature keeps working, and the plugin now suggests `Vault Caretaker`, which checks the same categories as you edit and can import these settings. This release has 6 new features, 2 fixes and 4 documentation changes. Maintenance commits (tests, build, CI, refactoring, dependencies) are not listed.
