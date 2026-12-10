@@ -126,7 +126,7 @@ There is no button for this one: the demo vault opens on whatever system you run
 The plugin writes it into the note that describes the item:
 
 - a Markdown note
-  - its own frontmatter.
+  - its own properties.
 - a folder
   - its folder note, if it has one. The [Folder Notes](https://obsidian.md/plugins?id=folder-notes) plugin's own configuration decides which note that is; without it, a note named after the folder, inside it.
 - an attachment
