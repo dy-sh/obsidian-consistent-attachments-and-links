@@ -2,6 +2,8 @@
 
 ## 6.0.0
 
+This plugin is deprecated. It now only shows how to move to [`Vault Caretaker`](https://community.obsidian.md/plugins/vault-caretaker). Install it, accept its offer to import these settings, then uninstall `Consistent Attachments and Links`.
+
 This release has 1 breaking change and 1 documentation change.
 
 ### Breaking changes
