@@ -8,7 +8,7 @@ Reports what is inconsistent without changing anything — the one command that 
 
 - bad links
 - bad embed paths
-- bad frontmatter links
+- bad property links
 - paths and names that are invalid on a platform you sync to
 - attachments outside the attachment folder of the note that references them
 

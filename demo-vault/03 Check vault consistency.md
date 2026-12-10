@@ -4,7 +4,7 @@ Before repairing anything, you can audit the whole vault without changing a sing
 
 - Bad (broken) links
 - Bad (broken) embed paths
-- Bad (broken) frontmatter links
+- Bad (broken) property links
 - HTML tags Obsidian does not know, or changes or removes when it renders the note, and HTML images and media whose file is missing, covered under **HTML problems** below
 - Paths and names that are invalid on a platform you sync to, covered in [08 Keep paths valid on every platform](<./08 Keep paths valid on every platform.md>)
 - Attachments that sit outside the attachment folder configured for the note that references them
@@ -33,7 +33,7 @@ Two settings in [05 Settings](<./05 Settings.md>) change what counts:
 Two things it deliberately does **not** report:
 
 - An attachment that is in the right folder under a name your rename template would not have produced. That is a name, not a place, and this plugin does not rename attachments.
-- Anything already listed above as a bad link, embed or frontmatter link. A reference that does not resolve has no attachment to judge, so it is reported once, as the broken link it is.
+- Anything already listed above as a bad link, embed or property link. A reference that does not resolve has no attachment to judge, so it is reported once, as the broken link it is.
 
 Acting on the finding is a separate step and always yours to take. Since 5.0.0 moving attachments belongs to [Custom Attachment Location](https://community.obsidian.md/plugins/obsidian-custom-attachment-location): run its **Move attachment to proper folder** on the named file, or its **Collect attachments** on the note.
 

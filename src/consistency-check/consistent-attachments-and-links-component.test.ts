@@ -300,7 +300,7 @@ describe('ConsistentAttachmentsAndLinksComponent', () => {
       expect(mockHtmlProblemHandler.createResult).toHaveBeenCalledTimes(1);
       expect(mockHtmlProblemHandler.check).toHaveBeenCalledWith({ htmlProblems: mockHtmlProblems, notePath: 'note.md' });
       const text = modifySpy.mock.calls[0]?.[1] ?? '';
-      expect(text.indexOf('HTML problems\n')).toBeGreaterThan(text.indexOf('Bad frontmatter links\n'));
+      expect(text.indexOf('HTML problems\n')).toBeGreaterThan(text.indexOf('Bad property links\n'));
       // Misplaced attachments stays last: integration suites slice the report from its heading to the end.
       expect(text.indexOf('HTML problems\n')).toBeLessThan(text.indexOf('Misplaced attachments\n'));
     });
@@ -316,9 +316,9 @@ describe('ConsistentAttachmentsAndLinksComponent', () => {
       const text = modifySpy.mock.calls[0]?.[1] ?? '';
       expect(text).toContain('Bad links\n');
       expect(text).toContain('Bad embeds\n');
-      expect(text).toContain('Bad frontmatter links\n');
+      expect(text).toContain('Bad property links\n');
       expect(text).toContain('Misplaced attachments\n');
-      expect(text.indexOf('Misplaced attachments\n')).toBeGreaterThan(text.indexOf('Bad frontmatter links\n'));
+      expect(text.indexOf('Misplaced attachments\n')).toBeGreaterThan(text.indexOf('Bad property links\n'));
     });
 
     it('should neither point to Vault Caretaker nor show its notice while that plugin is not enabled', async () => {

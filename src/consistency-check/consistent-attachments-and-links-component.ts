@@ -94,7 +94,7 @@ export class ConsistentAttachmentsAndLinksComponent extends LayoutReadyComponent
 
     const badLinks = new ConsistencyCheckResult('Bad links');
     const badEmbeds = new ConsistencyCheckResult('Bad embeds');
-    const badFrontmatterLinks = new ConsistencyCheckResult('Bad frontmatter links');
+    const badFrontmatterLinks = new ConsistencyCheckResult('Bad property links');
     // Filled by the same walk as the three buckets above: it judges references, and only the ones that
     // resolved, so `LinksHandler` is the one place that has both the reference and its target.
     const misplacedAttachments = new MisplacedAttachmentCheckResult(this.pluginSettingsComponent.settings.externalAttachmentLinkMode);
