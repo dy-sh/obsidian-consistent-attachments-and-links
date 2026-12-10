@@ -1,90 +1,11 @@
-.consistent-attachments-and-links {
-  &.obsidian-lib.multiple-text-component textarea {
-    height: 6em;
-    width: 20em;
-  }
-}
+/**
+ * See default library styles: https://github.com/mnaoumov/obsidian-lib/blob/main/src/styles/main.scss
+ * See available library css classes: https://github.com/mnaoumov/obsidian-lib/blob/main/src/css-class.ts
+ */
 
-.consistent-attachments-and-links-path-compatibility-review {
-  .consistent-attachments-and-links-path-compatibility-review-toolbar {
-    display: flex;
-    gap: var(--size-4-2);
-    margin-bottom: var(--size-4-2);
-  }
-
-  .consistent-attachments-and-links-path-compatibility-review-list {
-    max-height: 60vh;
-    overflow-y: auto;
-  }
-
-  .consistent-attachments-and-links-path-compatibility-review-row {
-    align-items: flex-start;
-    border-top: 1px solid var(--background-modifier-border);
-    display: flex;
-    gap: var(--size-4-2);
-    padding: var(--size-4-2) 0;
-  }
-
-  .consistent-attachments-and-links-path-compatibility-review-body {
-    flex: 1;
-    min-width: 0;
-    word-break: break-all;
-  }
-
-  .consistent-attachments-and-links-path-compatibility-review-violations {
-    color: var(--text-muted);
-    font-size: var(--font-ui-smaller);
-    margin: var(--size-2-1) 0 0;
-    padding-inline-start: var(--size-4-4);
-  }
-}
-
-.consistent-attachments-and-links-broken-links-view {
-  .consistent-attachments-and-links-broken-links-toolbar {
-    margin-bottom: var(--size-4-4);
-  }
-
-  .consistent-attachments-and-links-broken-links-group {
-    margin-bottom: var(--size-4-6);
-  }
-
-  .consistent-attachments-and-links-broken-links-group-header {
-    align-items: center;
-    display: flex;
-    gap: var(--size-4-3);
-
-    h4 {
-      margin: 0;
-    }
-  }
-
-  .consistent-attachments-and-links-broken-links-row {
-    border-top: 1px solid var(--background-modifier-border);
-    padding: var(--size-4-2) 0;
-  }
-
-  .consistent-attachments-and-links-broken-links-source {
-    word-break: break-all;
-  }
-
-  .consistent-attachments-and-links-broken-links-candidate {
-    margin-inline-start: var(--size-4-4);
-
-    button {
-      margin-inline-start: var(--size-4-2);
-    }
-  }
-
-  .consistent-attachments-and-links-broken-links-evidence {
-    color: var(--text-muted);
-    font-size: var(--font-ui-smaller);
-    margin: var(--size-2-1) 0;
-  }
-
-  .consistent-attachments-and-links-broken-links-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--size-4-2);
-    margin-top: var(--size-4-1);
-  }
+/*
+ * The uninstall button of the successor-enabled notice and settings banner, set apart from the message above it.
+ */
+.consistent-attachments-and-links-successor-enabled-buttons {
+  margin-top: var(--size-4-3);
 }

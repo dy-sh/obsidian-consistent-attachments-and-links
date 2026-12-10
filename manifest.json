@@ -3,7 +3,7 @@
   "name": "Consistent Attachments and Links",
   "version": "5.7.0",
   "minAppVersion": "1.15.1",
-  "description": "Deprecated: install Vault Caretaker instead. Reports links whose written path does not lead to their target and misplaced attachments, and repairs names a platform your vault syncs to would reject.",
+  "description": "Deprecated: install Vault Caretaker instead. Points to it and does nothing else.",
   "author": "Dmitry Savosh",
   "authorUrl": "https://github.com/dy-sh/",
   "isDesktopOnly": false,

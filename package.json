@@ -1,7 +1,7 @@
 {
   "name": "consistent-attachments-and-links",
   "version": "5.7.0",
-  "description": "Deprecated: install Vault Caretaker instead. Reports links whose written path does not lead to their target and misplaced attachments, and repairs names a platform your vault syncs to would reject.",
+  "description": "Deprecated: install Vault Caretaker instead. Points to it and does nothing else.",
   "keywords": [],
   "homepage": "https://github.com/dy-sh/obsidian-consistent-attachments-and-links#readme",
   "bugs": "https://github.com/dy-sh/obsidian-consistent-attachments-and-links/issues",
@@ -35,7 +35,6 @@
     "test:integration": "jiti scripts/test-integration.ts",
     "test:integration:android": "jiti scripts/test-integration-android.ts",
     "test:integration:desktop": "jiti scripts/test-integration-desktop.ts",
-    "test:integration:desktop:performance": "jiti scripts/test-integration-desktop-performance.ts",
     "test:integration:no-app": "jiti scripts/test-integration-no-app.ts",
     "test:watch": "jiti scripts/test-watch.ts"
   },
@@ -65,7 +64,6 @@
     "@vitest/coverage-v8": "^5.1.2",
     "better-typescript-lib": "^2.12.0",
     "czg": "^1.14.1",
-    "dedent": "^1.7.2",
     "eslint": "^10.16.0",
     "husky": "^9.1.7",
     "jiti": "^2.7.0",
