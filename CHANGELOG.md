@@ -160,7 +160,7 @@ This release has maintenance changes only. 1 maintenance commit (tests, build, C
 - docs: mark plugin names as code
 - docs(demo-vault): add buttons to the drawing walkthrough
 - build(demo-vault): require `CodeScript Toolkit` 13.8.0 for the `obsidian-lib` demo script
-- test(report): pin heading links whose colon Obsidian dropped (#121)
+- test(report): pin heading links whose colon Obsidian dropped ([#121](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/issues/121))
 - ci: attest release assets through the toolkit's reusable workflow
 - chore(github): point questions to Discussions from the new-issue page
 
@@ -390,8 +390,8 @@ This release has 2 fixes and 1 documentation change. 2 maintenance commits (test
 
 ### Fixed
 
-- \[BUG\] `Excalidraw` images not rendering after updating links (#151)
-- \[BUG\] duplication of the context menu command (#153)
+- \[BUG\] `Excalidraw` images not rendering after updating links ([#151](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/issues/151))
+- \[BUG\] duplication of the context menu command ([#153](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/issues/153))
 
 ### Documentation
 
@@ -403,7 +403,7 @@ This release has 1 fix. 2 maintenance commits (tests, build, CI, refactoring, de
 
 ### Fixed
 
-- \[BUG\] if disable "update link" option, the move (#154)
+- \[BUG\] if disable "update link" option, the move ([#154](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/issues/154))
 
 ## 3.33.15
 
@@ -780,7 +780,7 @@ This release has 1 other change.
 
 ### Other changes
 
-- Update libs (#137)
+- Update libs ([#137](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/issues/137))
 
 ## 3.30.1
 
