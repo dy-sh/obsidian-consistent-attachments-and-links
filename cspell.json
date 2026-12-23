@@ -18,6 +18,7 @@
     "CONOUT",
     "creatordate",
     "Dmitry",
+    "domutils",
     "dprint",
     "edgedriver",
     "ENOENT",
@@ -68,6 +69,9 @@
     "Yrusobad",
     "заметка",
     "папка"
+  ],
+  "ignoreRegExpList": [
+    "/GHSA(-[0-9a-z]{4}){3}/g"
   ],
   "ignoreWords": [],
   "import": [],
