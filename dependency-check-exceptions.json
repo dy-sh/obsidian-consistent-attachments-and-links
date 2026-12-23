@@ -1,0 +1,32 @@
+[
+  {
+    "advisory": "GHSA-42h4-gpjh-8xhf",
+    "reason": "domutils 3.x has no patched release; the fix is only in 4.1.0. The 3.x copies come from dev dependencies alone (webdriverio -> cheerio, astro -> svgo -> css-select), which read only this repo's own pages and drawings. Overriding them to 4 breaks cheerio: cheerio-select 2.1.0, its latest, calls isTag, which 4.0.0 removed.",
+    "expires": "2027-01-22"
+  },
+  {
+    "advisory": "GHSA-5pwf-qwq7-cwxj",
+    "reason": "domutils 3.x has no patched release; the fix is only in 4.1.0. The 3.x copies come from dev dependencies alone (webdriverio -> cheerio, astro -> svgo -> css-select), which read only this repo's own pages and drawings. Overriding them to 4 breaks cheerio: cheerio-select 2.1.0, its latest, calls isTag, which 4.0.0 removed.",
+    "expires": "2027-01-22"
+  },
+  {
+    "advisory": "GHSA-67qx-9g9r-35qr",
+    "reason": "domutils 3.x has no patched release; the fix is only in 4.1.0. The 3.x copies come from dev dependencies alone (webdriverio -> cheerio, astro -> svgo -> css-select), which read only this repo's own pages and drawings. Overriding them to 4 breaks cheerio: cheerio-select 2.1.0, its latest, calls isTag, which 4.0.0 removed.",
+    "expires": "2027-01-22"
+  },
+  {
+    "advisory": "GHSA-f3vc-4w2g-4762",
+    "reason": "domutils 3.x has no patched release; the fix is only in 4.1.0. The 3.x copies come from dev dependencies alone (webdriverio -> cheerio, astro -> svgo -> css-select), which read only this repo's own pages and drawings. Overriding them to 4 breaks cheerio: cheerio-select 2.1.0, its latest, calls isTag, which 4.0.0 removed.",
+    "expires": "2027-01-22"
+  },
+  {
+    "advisory": "GHSA-pvqx-4ghw-x6gp",
+    "reason": "domutils 3.x has no patched release; the fix is only in 4.1.0. The 3.x copies come from dev dependencies alone (webdriverio -> cheerio, astro -> svgo -> css-select), which read only this repo's own pages and drawings. Overriding them to 4 breaks cheerio: cheerio-select 2.1.0, its latest, calls isTag, which 4.0.0 removed.",
+    "expires": "2027-01-22"
+  },
+  {
+    "advisory": "GHSA-qx47-vpjg-465w",
+    "reason": "domutils 3.x has no patched release; the fix is only in 4.1.0. The 3.x copies come from dev dependencies alone (webdriverio -> cheerio, astro -> svgo -> css-select), which read only this repo's own pages and drawings. Overriding them to 4 breaks cheerio: cheerio-select 2.1.0, its latest, calls isTag, which 4.0.0 removed.",
+    "expires": "2027-01-22"
+  }
+]
