@@ -49,8 +49,8 @@
     "typescript": "6.0.3"
   },
   "dependencies": {
-    "@mnaoumov/obsidian-lib": "^13.2.0",
-    "@mnaoumov/typescript-lib": "^4.2.0"
+    "@mnaoumov/obsidian-lib": "^15.2.0",
+    "@mnaoumov/typescript-lib": "^4.2.1"
   },
   "devEngines": {
     "runtime": {
