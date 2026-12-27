@@ -2,6 +2,7 @@ import type {
   PluginNoticeComponent,
   PluginNoticeComponentShowNoticeOptions
 } from '@mnaoumov/obsidian-lib/components/plugin-notice-component';
+import type { NoticeButton } from '@mnaoumov/obsidian-lib/notice-buttons';
 import type {
   App as AppOriginal,
   Notice
@@ -120,7 +121,7 @@ describe('SuccessorEnabledComponent', () => {
 
     await loadComponent(createComponent());
 
-    expect(ensureNonNullable(showNotice.mock.calls[0])[1]).toEqual({ shouldHideOnClick: false, shouldShowCloseButton: false });
+    expect(ensureNonNullable(showNotice.mock.calls[0])[1]).toMatchObject({ shouldHideOnClick: false, shouldShowCloseButton: false });
   });
 
   it('should offer exactly one button, uninstall, as the call to action', async () => {
@@ -128,29 +129,34 @@ describe('SuccessorEnabledComponent', () => {
 
     await loadComponent(createComponent());
 
-    const buttonEls = buttons(renderedNotice());
-    expect(buttonEls.map((buttonEl) => buttonEl.textContent)).toEqual(['Uninstall']);
-    expect(buttonEls[0]?.classList.contains('mod-cta')).toBe(true);
-    expect(buttonEls[0]?.parentElement?.classList.contains('consistent-attachments-and-links-successor-enabled-buttons')).toBe(true);
+    expect(noticeButtons()).toEqual([expect.objectContaining({ isCta: true, shouldHideNotice: false, text: 'Uninstall' })]);
+    expect(buttons(renderedNotice())).toHaveLength(0);
   });
 
   it('should uninstall the plugin from the uninstall button', async () => {
     enableSuccessor();
     await loadComponent(createComponent());
 
-    ensureNonNullable(buttons(renderedNotice())[0]).click();
-    await waitForAllAsyncOperations();
+    await ensureNonNullable(noticeButtons()[0]).onClick();
 
     expect(uninstallPlugin).toHaveBeenCalledWith(PLUGIN_ID);
   });
 
-  it('should render the same message and button as a banner', () => {
+  it('should render the same message and button as a banner', async () => {
     const containerEl = createDiv();
 
     createComponent().renderBanner(containerEl);
 
     expect(containerEl.textContent).toContain(`is enabled and replaces ${PLUGIN_NAME}`);
-    expect(buttons(containerEl)).toHaveLength(1);
+    const buttonEls = buttons(containerEl);
+    expect(buttonEls.map((buttonEl) => buttonEl.textContent)).toEqual(['Uninstall']);
+    expect(buttonEls[0]?.classList.contains('mod-cta')).toBe(true);
+    expect(buttonEls[0]?.parentElement?.classList.contains('consistent-attachments-and-links-successor-enabled-buttons')).toBe(true);
+
+    ensureNonNullable(buttonEls[0]).click();
+    await waitForAllAsyncOperations();
+
+    expect(uninstallPlugin).toHaveBeenCalledWith(PLUGIN_ID);
   });
 });
 
@@ -177,6 +183,10 @@ async function loadComponent(component: SuccessorEnabledComponent): Promise<void
   component.load();
   await vi.runAllTimersAsync();
   await waitForAllAsyncOperations();
+}
+
+function noticeButtons(): readonly NoticeButton[] {
+  return ensureNonNullable(ensureNonNullable(showNotice.mock.calls[0])[1]?.buttons);
 }
 
 function renderedNotice(): HTMLElement {

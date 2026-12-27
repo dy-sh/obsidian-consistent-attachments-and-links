@@ -11,6 +11,12 @@ import {
 import { convertAsyncToSync } from '@mnaoumov/typescript-lib/async';
 import { ButtonComponent } from 'obsidian';
 
+/**
+ * Only Uninstall: the successor has already taken over everything, so keeping this plugin installed but disabled
+ * keeps nothing the user needs. The label is the bare verb, because the message right above names the plugin.
+ */
+const UNINSTALL_BUTTON_TEXT = 'Uninstall';
+
 interface SuccessorEnabledComponentConstructorParams {
   readonly app: App;
   readonly pluginId: string;
@@ -65,19 +71,35 @@ export class SuccessorEnabledComponent extends ComponentEx {
         // because there is deliberately no decline. Uninstalling unloads this plugin, which hides it.
         this.pluginNoticeComponent.showNotice(
           createFragment((fragmentEl) => {
-            this.renderContent(fragmentEl);
+            this.renderMessage(fragmentEl);
           }),
-          { shouldHideOnClick: false, shouldShowCloseButton: false }
+          {
+            buttons: [{
+              isCta: true,
+              onClick: (): Promise<void> => this.uninstall(),
+              // A failed uninstall leaves the question open.
+              shouldHideNotice: false,
+              text: UNINSTALL_BUTTON_TEXT
+            }],
+            shouldHideOnClick: false,
+            shouldShowCloseButton: false
+          }
         );
       })
     );
   }
 
   public renderBanner(containerEl: HTMLElement): void {
-    this.renderContent(containerEl.createDiv());
+    const bannerEl = containerEl.createDiv();
+    this.renderMessage(bannerEl);
+    const buttonsEl = bannerEl.createDiv({ cls: 'consistent-attachments-and-links-successor-enabled-buttons' });
+    new ButtonComponent(buttonsEl)
+      .setButtonText(UNINSTALL_BUTTON_TEXT)
+      .setCta()
+      .onClick(convertAsyncToSync(() => this.uninstall()));
   }
 
-  private renderContent(containerEl: DocumentFragment | HTMLElement): void {
+  private renderMessage(containerEl: DocumentFragment | HTMLElement): void {
     const messageEl = containerEl.createDiv();
     // `appendCodeBlock`, not a bare `<code>`: inside a notice a bare one only changes the font, so the names do not
     // read as code.
@@ -85,16 +107,9 @@ export class SuccessorEnabledComponent extends ComponentEx {
     messageEl.appendText(' is enabled and replaces ');
     appendCodeBlock(messageEl, this.pluginName);
     messageEl.appendText(', which no longer does anything. Uninstall it.');
+  }
 
-    // Only Uninstall: the successor has already taken over everything, so keeping this plugin installed but
-    // disabled keeps nothing the user needs. The label is the bare verb, because the message right above names
-    // the plugin.
-    const buttonsEl = containerEl.createDiv({ cls: 'consistent-attachments-and-links-successor-enabled-buttons' });
-    new ButtonComponent(buttonsEl)
-      .setButtonText('Uninstall')
-      .setCta()
-      .onClick(convertAsyncToSync(async () => {
-        await this.app.plugins.uninstallPlugin(this.pluginId);
-      }));
+  private async uninstall(): Promise<void> {
+    await this.app.plugins.uninstallPlugin(this.pluginId);
   }
 }
