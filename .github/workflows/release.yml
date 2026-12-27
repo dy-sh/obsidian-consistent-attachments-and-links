@@ -1,10 +1,10 @@
 name: Release
 
 # Cuts a release on CI, with the tests first: start it from the Actions tab or with
-# `gh workflow run release.yml -f bump=patch`. The reusable workflow runs the gate on the head of the
-# default branch, prepares the release commit and tag, pushes the tag, builds, attests and publishes
-# the release, and only then fast-forwards the default branch. The desktop integration suite is not
-# run here: it cannot download Obsidian on a Linux runner yet, so run it locally before a release.
+# `gh workflow run release.yml -f bump=patch`. The reusable workflow runs the gate and the desktop
+# integration suite on the head of the default branch, then the Android integration suite on an
+# emulator, prepares the release commit and tag, pushes the tag, builds, attests and publishes the
+# release, and only then fast-forwards the default branch.
 
 on:
   workflow_dispatch:
@@ -33,3 +33,5 @@ jobs:
     with:
       bump: ${{ inputs.bump }}
       dry-run: ${{ inputs.dry-run }}
+      integration-command: npm run test:integration:desktop
+      android-integration-command: npm run test:integration:android
