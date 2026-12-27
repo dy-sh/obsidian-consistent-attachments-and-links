@@ -21,6 +21,8 @@ cd obsidian-consistent-attachments-and-links
 npm install
 ```
 
+Then copy `.env.example` to `.env` and fill in what you need. Every key in it is optional, and `git` ignores `.env`.
+
 ## Development Workflow
 
 ### Build
