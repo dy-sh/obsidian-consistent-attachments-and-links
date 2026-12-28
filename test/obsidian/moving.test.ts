@@ -148,7 +148,7 @@ describe('moving notes', () => {
 
   it('gives the methods of Obsidian back when it is disabled', async () => {
     await harness.run('await app.plugins.disablePlugin("consistent-attachments-and-links")');
-    expect(await harness.run('return app.fileManager.renameFile.name')).not.toBe('renameWithAttachments');
+    expect(await harness.run('return app.vault.rename.name')).not.toBe('renameWithAttachments');
     await harness.run('app.vault.setConfig("alwaysUpdateLinks", true)');
     await h.move('6/n.md', '6new/n.md');
     expect(await h.read('6o.md')).toBe('[n](6new/n.md)');

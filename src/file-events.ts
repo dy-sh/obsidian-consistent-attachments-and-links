@@ -8,7 +8,7 @@ import { getAttachmentFolder, getLinkedAttachments, getSourcePaths, hasSameConte
 import { waitUntilUnused } from './collect.ts';
 import { cleanUpFolders } from './folders.ts';
 import { getRefs, LinkSnapshot, resolveRef, sleep } from './links.ts';
-import { dirname, isInFolder } from './paths.ts';
+import { basename, dirname, isInFolder } from './paths.ts';
 
 const RENAME_HANDLER_PLUGIN_ID = 'advanced-rename-and-delete-handler';
 /** A note that comes back within this time was replaced, by a sync or a `git` checkout for example, and not deleted. */
@@ -20,45 +20,83 @@ export function isHandledElsewhere(context: Context): boolean {
 }
 
 /**
- * Wraps Obsidian's rename, which every move and rename in the app goes through.
- * Returns a function that removes the wrapper.
+ * Wraps the two methods that every rename and move goes through. `fileManager.renameFile` is not enough: dragging files,
+ * `Move file to…` and moving several files call `runAsyncLinkUpdate` and `vault.rename` themselves, and some plugins call
+ * `vault.rename` alone. Returns a function that removes the wrappers.
  */
 export function watchRenames(context: Context): () => void {
   const { fileManager, vault } = context.app;
-  // Other plugins may wrap the same methods later. Then the wrapper stays in the chain, and only passes calls through.
-  // eslint-disable-next-line @typescript-eslint/unbound-method -- Called with its object below.
-  const originalRename = fileManager.renameFile;
-  // eslint-disable-next-line @typescript-eslint/unbound-method -- Called with its object below.
+  // Other plugins may wrap the same methods later. Then the wrappers stay in the chain, and only pass calls through.
+  /* eslint-disable @typescript-eslint/unbound-method -- Called with their objects below. */
   const originalGetConfig = vault.getConfig;
+  const originalRename = vault.rename;
+  const originalRunAsyncLinkUpdate = fileManager.runAsyncLinkUpdate;
+  /* eslint-enable @typescript-eslint/unbound-method */
   let isActive = true;
+  let session: null | RenameSession = null;
 
-  const renameFile: typeof originalRename = async function renameWithAttachments(file, newPath) {
-    const rename = (): Promise<void> => originalRename.call(fileManager, file, newPath);
-    if (!isActive) {
-      await rename();
+  // Obsidian joins calls made while the callbacks run. Waiting in the queue then would block both forever.
+  const isJoining = (): boolean => session !== null && Boolean(fileManager.inProgressUpdates);
+
+  const runAsyncLinkUpdate: typeof originalRunAsyncLinkUpdate = async function runAndMoveAttachments(callback) {
+    const run = (): Promise<void> => originalRunAsyncLinkUpdate.call(fileManager, callback);
+    if (!isActive || isJoining()) {
+      await run();
       return;
     }
     await context.enqueue(async () => {
-      if (isHandledElsewhere(context) || context.settings.isIgnored(file.path)) {
-        await rename();
-      } else {
-        await handleRename(context, file, rename);
+      if (isHandledElsewhere(context)) {
+        await run();
+        return;
       }
+      const current = new RenameSession(context);
+      session = current;
+      try {
+        await run();
+      } finally {
+        session = null;
+        current.allowQuestions();
+      }
+      await current.finish();
     });
   };
+
+  const rename: typeof originalRename = async function renameWithAttachments(file, newPath) {
+    const run = (): Promise<void> => originalRename.call(vault, file, newPath);
+    if (session && isJoining()) {
+      await session.rename(file, run);
+    } else if (!isActive || isHandledElsewhere(context) || context.settings.isIgnored(file.path)) {
+      await run();
+    } else if (context.settings.data.shouldUpdateLinks) {
+      await runAsyncLinkUpdate(() => rename.call(vault, file, newPath));
+    } else {
+      // Obsidian does not touch links here, and would ask about them if it were made to.
+      await context.enqueue(async () => {
+        const current = new RenameSession(context);
+        await current.rename(file, run);
+        await current.finish();
+      });
+    }
+  };
+
   const getConfig: typeof originalGetConfig = function getConfigWithSilentUpdate(key) {
     return key === 'alwaysUpdateLinks' && isActive && context.silentUpdateCount > 0 ? true : originalGetConfig.call(vault, key);
   };
-  fileManager.renameFile = renameFile;
+
+  fileManager.runAsyncLinkUpdate = runAsyncLinkUpdate;
   vault.getConfig = getConfig;
+  vault.rename = rename;
 
   return () => {
     isActive = false;
-    if (fileManager.renameFile === renameFile) {
-      fileManager.renameFile = originalRename;
+    if (fileManager.runAsyncLinkUpdate === runAsyncLinkUpdate) {
+      fileManager.runAsyncLinkUpdate = originalRunAsyncLinkUpdate;
     }
     if (vault.getConfig === getConfig) {
       vault.getConfig = originalGetConfig;
+    }
+    if (vault.rename === rename) {
+      vault.rename = originalRename;
     }
   };
 }
@@ -81,7 +119,8 @@ export async function handleDeletion(context: Context, note: TFile, cache: Cache
     const folders = [dirname(path)];
     for (const attachment of attachments) {
       const isPresent = app.vault.getFileByPath(attachment.path) === attachment;
-      if (isPresent && !settings.isIgnored(attachment.path) && (await getSourcePaths(context, attachment)).every((source) => source === path)) {
+      // A note moved outside Obsidian looks deleted, and its links are broken until the user repairs them.
+      if (isPresent && !isMentionedInBrokenLinks(context, attachment) && !settings.isIgnored(attachment.path) && (await getSourcePaths(context, attachment)).every((source) => source === path)) {
         folders.push(dirname(attachment.path));
         await app.fileManager.trashFile(attachment);
       }
@@ -90,30 +129,82 @@ export async function handleDeletion(context: Context, note: TFile, cache: Cache
   });
 }
 
-async function handleRename(context: Context, file: TAbstractFile, rename: () => Promise<void>): Promise<void> {
-  const { app, settings } = context;
-  const { shouldChangeNoteBacklinksDisplayText, shouldMoveAttachmentsWithNote, shouldUpdateLinks } = settings.data;
-  const oldPath = file.path;
-  const oldFolder = dirname(oldPath);
-  const isNote = file instanceof TFile && settings.isNote(oldPath);
-  const oldName = file instanceof TFile ? file.basename : '';
+function isMentionedInBrokenLinks(context: Context, attachment: TFile): boolean {
+  const name = attachment.name.toLowerCase();
+  return Object.values(context.app.metadataCache.unresolvedLinks)
+    .some((links) => Object.keys(links).some((link) => basename(link.replace(/#.*$/s, '')).toLowerCase() === name));
+}
 
-  const movedFiles = file instanceof TFile ? [file] : app.vault.getFiles().filter((other) => isInFolder(other.path, oldPath));
-  const snapshot = shouldUpdateLinks ? new LinkSnapshot(app, movedFiles) : null;
-  const attachments = isNote && shouldMoveAttachmentsWithNote ? await getOwnAttachments(context, file) : [];
+/** Files that are renamed together. Their links and attachments are handled when all of them have moved. */
+class RenameSession {
+  private readonly context: Context;
+  private isSilent = false;
+  private readonly renames: Rename[] = [];
 
-  if (shouldUpdateLinks) {
-    await context.withSilentUpdate(rename);
-  } else {
-    await rename();
-  }
-  if (file.path === oldPath) {
-    return;
+  public constructor(context: Context) {
+    this.context = context;
   }
 
-  await snapshot?.repair(isNote && shouldChangeNoteBacklinksDisplayText && file.basename !== oldName ? { oldName, target: file } : undefined);
-  // Only the folders that attachments have left. A folder that the user emptied by moving a note is the user's to delete.
-  await cleanUpFolders(context, await moveOwnAttachments(context, file, oldFolder, attachments));
+  /** Lets Obsidian ask about links again. */
+  public allowQuestions(): void {
+    if (this.isSilent) {
+      this.isSilent = false;
+      this.context.silentUpdateCount--;
+    }
+  }
+
+  public async finish(): Promise<void> {
+    const { shouldChangeNoteBacklinksDisplayText } = this.context.settings.data;
+    for (const { file, isNote, oldName, snapshot } of this.renames) {
+      const isRenamed = isNote && file instanceof TFile && file.basename !== oldName;
+      await snapshot?.repair(isRenamed && shouldChangeNoteBacklinksDisplayText ? { oldName, target: file } : undefined);
+    }
+    for (const { attachments, attachmentSnapshot, file, oldFolder } of this.renames) {
+      // Only the folders that attachments have left. A folder that the user emptied by moving a note is the user's to delete.
+      const leftFolders = await moveOwnAttachments(this.context, file, oldFolder, attachments);
+      await attachmentSnapshot?.repair();
+      await cleanUpFolders(this.context, leftFolders);
+    }
+  }
+
+  public async rename(file: TAbstractFile, run: () => Promise<void>): Promise<void> {
+    const { app, settings } = this.context;
+    const oldPath = file.path;
+    if (settings.isIgnored(oldPath)) {
+      await run();
+      return;
+    }
+    const { shouldMoveAttachmentsWithNote, shouldUpdateLinks } = settings.data;
+    const isNote = file instanceof TFile && settings.isNote(oldPath);
+    const files = file instanceof TFile ? [file] : app.vault.getFiles().filter((other) => isInFolder(other.path, oldPath));
+    const attachments = isNote && shouldMoveAttachmentsWithNote ? await getOwnAttachments(this.context, file) : [];
+    const rename: Rename = {
+      attachments,
+      // The links to the attachments must stay right even when the user does not want other links updated.
+      attachmentSnapshot: attachments.length > 0 ? new LinkSnapshot(app, attachments.map((attachment) => attachment.file)) : null,
+      file,
+      isNote,
+      oldFolder: dirname(oldPath),
+      oldName: file instanceof TFile ? file.basename : '',
+      snapshot: shouldUpdateLinks ? new LinkSnapshot(app, files) : null
+    };
+    if (shouldUpdateLinks && !this.isSilent) {
+      this.isSilent = true;
+      this.context.silentUpdateCount++;
+    }
+    await run();
+    this.renames.push(rename);
+  }
+}
+
+interface Rename {
+  readonly attachments: readonly OwnAttachment[];
+  readonly attachmentSnapshot: LinkSnapshot | null;
+  readonly file: TAbstractFile;
+  readonly isNote: boolean;
+  readonly oldFolder: string;
+  readonly oldName: string;
+  readonly snapshot: LinkSnapshot | null;
 }
 
 interface OwnAttachment {

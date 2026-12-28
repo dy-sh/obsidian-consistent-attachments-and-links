@@ -2,11 +2,11 @@ import { MarkdownView, Notice, parseYaml, resolveSubpath, type TFile } from 'obs
 
 import type { Context } from './context.ts';
 
-import { ensureFolder, getAttachmentFolder, getLinkedAttachments } from './attachments.ts';
+import { ensureFolder, getAttachmentFolder, getLinkedAttachments, getReportPath } from './attachments.ts';
 import { formatLinkText, type LinkText, parseLinkText } from './link-text.ts';
 import { getExactTarget, getRefs, type Ref, resolveRef } from './links.ts';
 import { findIncompatible } from './names.ts';
-import { dirname, join, relativePath } from './paths.ts';
+import { dirname, relativePath } from './paths.ts';
 
 /** Obsidian renders the report as one note, and a report of many megabytes makes it crash on every start. */
 export const MAX_ENTRIES = 1000;
@@ -159,14 +159,6 @@ function getReportLink(path: string, reportPath: string): string {
     text: path.replace(/[[\]\\]/g, String.raw`\$&`),
     title: ''
   });
-}
-
-function getReportPath(setting: string): string {
-  const path = join(setting.trim()) ?? '';
-  if (path === '') {
-    return 'consistency-report.md';
-  }
-  return path.toLowerCase().endsWith('.md') ? path : `${path}.md`;
 }
 
 function safeDecode(text: string): string {

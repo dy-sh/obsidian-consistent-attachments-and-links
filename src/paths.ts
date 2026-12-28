@@ -85,7 +85,7 @@ function createTest(entry: string): (path: string) => boolean {
     return (path) => regExp.test(path);
   }
   const isFolderOnly = entry.endsWith('/');
-  const plain = entry.replace(/^\/+|\/+$/g, '');
+  const plain = entry.replace(/^\/+|\/+$/g, '').normalize('NFC');
   if (/[*?]/.test(plain)) {
     const source = plain.split(/(\*\*\/?|\*|\?)/).map((part) => {
       switch (part) {
@@ -106,5 +106,6 @@ function createTest(entry: string): (path: string) => boolean {
     const regExp = new RegExp(`^${prefix}${source}${isFolderOnly ? '/' : '(?:/|$)'}`, 'i');
     return (path) => regExp.test(path);
   }
-  return (path) => plain === '' || path === plain || path.startsWith(`${plain}/`);
+  const lower = plain.toLowerCase();
+  return (path) => lower === '' || path.toLowerCase() === lower || path.toLowerCase().startsWith(`${lower}/`);
 }

@@ -4,7 +4,7 @@ import { Notice } from 'obsidian';
 
 import type { Context } from './context.ts';
 
-import { ensureFolder, getAttachmentFolder, getFreePath, getLinkedAttachments, getSourcePaths, moveAll, retarget } from './attachments.ts';
+import { ensureFolder, getAttachmentFolder, getFreePath, getLinkedAttachments, getReportPath, getSourcePaths, moveAll, retarget } from './attachments.ts';
 import { cleanUpFolders } from './folders.ts';
 import { askSharedAttachment } from './modals.ts';
 import { basename, dirname, isInFolder } from './paths.ts';
@@ -20,7 +20,7 @@ export async function collectAttachments(context: Context, notes: readonly TFile
   let movedCount = 0;
 
   await context.forEach('Collecting attachments:', notes, async (note) => {
-    if (isCancelled || settings.isIgnored(note.path) || !settings.isNote(note.path)) {
+    if (isCancelled || settings.isIgnored(note.path) || !settings.isNote(note.path) || note.path === getReportPath(settings.data.consistencyReportFile)) {
       return;
     }
     const moves = new Map<string, { file: Parameters<Context['move']>[0]; newPath: string }>();
@@ -30,7 +30,12 @@ export async function collectAttachments(context: Context, notes: readonly TFile
       const folder = await getAttachmentFolder(context, note.path, attachment.name);
       const unitPath = getUnitFolderPath(context, attachment.path);
       const item = (unitPath !== null && app.vault.getFolderByPath(unitPath)) || attachment;
-      if (settings.isExcludedFromCollecting(attachment.path) || dirname(item.path) === folder || isInFolder(folder, item.path)) {
+      if (settings.isExcludedFromCollecting(attachment.path) || dirname(item.path) === folder || isInFolder(folder, item.path) || isInFolder(note.path, item.path)) {
+        continue;
+      }
+
+      // When the folder contains the time, for example, it is a new one after every edit, and collecting would never end.
+      if (isAutomatic && context.collectedAutomatically.get(attachment) === note) {
         continue;
       }
 
@@ -60,6 +65,9 @@ export async function collectAttachments(context: Context, notes: readonly TFile
           movedCount++;
           continue;
         }
+      }
+      if (isAutomatic) {
+        context.collectedAutomatically.set(attachment, note);
       }
       moves.set(item.path, { file: item, newPath: `${folder === '' ? '' : `${folder}/`}${item.name}` });
       leftFolders.push(dirname(item.path));

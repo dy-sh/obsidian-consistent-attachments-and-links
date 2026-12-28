@@ -1,4 +1,4 @@
-import type { App } from 'obsidian';
+import type { App, TAbstractFile, TFile } from 'obsidian';
 
 import { Notice } from 'obsidian';
 
@@ -9,22 +9,25 @@ import { sleep } from './links.ts';
 const PROGRESS_DELAY = 500;
 const YIELD_INTERVAL = 50;
 
-type RenameFile = App['fileManager']['renameFile'];
-
 /** What every feature needs: the app, the settings, a queue, and Obsidian's own way to move a file. */
 export class Context {
   public readonly app: App;
+  /** Attachments that automatic collecting has put in place, with the note they were collected for. */
+  public readonly collectedAutomatically = new WeakMap<TFile, TFile>();
   public isUnloaded = false;
   public settings: Settings;
   /** Above zero while files are moved for the user, when Obsidian must update links without asking. */
   public silentUpdateCount = 0;
   private lastTask: Promise<unknown> = Promise.resolve();
-  private readonly renameFile: RenameFile;
+  private readonly rename: (file: TAbstractFile, newPath: string) => Promise<void>;
+  private readonly runAsyncLinkUpdate: App['fileManager']['runAsyncLinkUpdate'];
 
   public constructor(app: App, settings: Settings) {
     this.app = app;
     this.settings = settings;
-    this.renameFile = app.fileManager.renameFile.bind(app.fileManager);
+    // Taken before the plugin wraps them, so its own moves are not handled as moves of the user.
+    this.rename = app.vault.rename.bind(app.vault);
+    this.runAsyncLinkUpdate = app.fileManager.runAsyncLinkUpdate.bind(app.fileManager);
   }
 
   /**
@@ -48,8 +51,8 @@ export class Context {
   }
 
   /** Moves a file the way Obsidian does, links included, without asking about them. */
-  public async move(...[file, newPath]: Parameters<RenameFile>): Promise<void> {
-    await this.withSilentUpdate(() => this.renameFile(file, newPath));
+  public async move(file: TAbstractFile, newPath: string): Promise<void> {
+    await this.withSilentUpdate(() => this.runAsyncLinkUpdate(() => this.rename(file, newPath)));
   }
 
   public async withSilentUpdate(action: () => Promise<void>): Promise<void> {

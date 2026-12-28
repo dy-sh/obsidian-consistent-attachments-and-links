@@ -1,3 +1,6 @@
+import { mkdirSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ObsidianHarness } from '../obsidian-harness.ts';
@@ -26,6 +29,11 @@ beforeAll(async () => {
       '4x/late.png': 'x',
       '5/a.png': 'one',
       '5/n.md': '![[5/a.png]]',
+      '7/n.md': '![](assets/own7.png)',
+      '7/assets/own7.png': 'x',
+      '8/from.md': '![[own8.png]]',
+      '8/to.md': 'x',
+      '8/assets/own8.png': 'x',
       '6/x/same.png': 'x',
       '6/y/n.md': '![[same.png]]'
     },
@@ -75,6 +83,22 @@ describe('events', () => {
   it('keeps a link by name on its file when a namesake appears closer', async () => {
     await h.move('6/x/same.png', '6/z/same.png');
     expect(await harness.run('return app.metadataCache.resolvedLinks["6/y/n.md"]')).toEqual({ '6/z/same.png': 1 });
+  });
+
+  it('keeps attachments when the note was moved outside Obsidian', async () => {
+    mkdirSync(join(harness.vaultPath, '7new'));
+    renameSync(join(harness.vaultPath, '7/n.md'), join(harness.vaultPath, '7new/n.md'));
+    await h.wait(DELETION_TIME + 1000);
+    expect(await h.exists('7new/n.md')).toBe(true);
+    expect(await h.exists('7/assets/own7.png')).toBe(true);
+  });
+
+  it('keeps the attachments of a note that was merged into another', async ({ skip }) => {
+    // Older versions of Obsidian have no such function.
+    skip(await harness.run<boolean>('return !app.internalPlugins.getPluginById("note-composer").instance.mergeFile'));
+    await harness.run('await app.internalPlugins.getPluginById("note-composer").instance.mergeFile(app.vault.getFileByPath("8/to.md"), app.vault.getFileByPath("8/from.md"))');
+    await h.wait(DELETION_TIME + 500);
+    expect(await h.list('8')).toEqual(['8/assets/own8.png', '8/to.md']);
   });
 
   it('opens its settings', async () => {

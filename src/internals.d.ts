@@ -6,6 +6,13 @@ declare module 'obsidian' {
     readonly plugins: { readonly enabledPlugins: Set<string> };
   }
 
+  interface FileManager {
+    /** Not null while Obsidian runs the callbacks of `runAsyncLinkUpdate`. A call at that time joins them. */
+    readonly inProgressUpdates?: null | unknown[];
+    /** Runs a callback that renames files, then updates the links to them. Every rename in the app goes through here. */
+    runAsyncLinkUpdate(callback: (updates: unknown) => Promise<void>): Promise<void>;
+  }
+
   interface MetadataCache {
     /** Calls back when every changed file is indexed. */
     onCleanCache?(callback: () => void): void;

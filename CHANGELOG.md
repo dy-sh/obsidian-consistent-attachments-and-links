@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## 7.1.1
+
+### Fixed
+
+- attachments did not move with a note that was dragged to another folder or moved with `Move file to...`. Only renaming worked. This was broken in 7.1.0
+- attachments could be deleted when their note was moved outside Obsidian while `Delete unused attachments with note` was on
+- automatic collecting never ended when the name of the attachment folder contained the time
+- the links in the consistency report counted as uses of an attachment
+- folder entries such as `*_files/` did not work in `Folders that count as one attachment`
+- collecting moved attachments that are in `Exclude paths`
+- with `Update links` off, a moved attachment that got a new name lost its link
+
+### Changed
+
+- paths in the settings match in any letter case
+
 ## 7.1.0
 
 The plugin is written anew, on the API of Obsidian alone. Commands and settings stay the same.

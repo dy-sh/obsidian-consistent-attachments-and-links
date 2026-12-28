@@ -21,6 +21,10 @@ beforeAll(async () => {
       'shared/a/n.md': '![](../s.png)',
       'shared/b/n.md': '![](../s.png)',
       'shared/s.png': 's',
+      'mix/n.md': '![](../locked/l.png) ![](../src/a_unit/1.png)',
+      'locked/l.png': 'l',
+      'src/a_unit/1.png': '1',
+      'src/a_unit/2.png': '2',
       'trio/n.md': 'x',
       'trio/z.png': 'z',
       'trio/1/n.md': '![](../z.png)',
@@ -109,6 +113,15 @@ describe('commands', () => {
     await h.command('convert-all-embed-paths-to-relative-current-note');
     await h.command('convert-all-link-paths-to-relative-current-note');
     expect(await h.read('conv/n.md')).toBe('[T](t.md) [t](t.md#A%20b) ![10](../loose/target.png) [[nowhere]] `[[conv/t]]`\n\n| a |\n|--|\n| [c](t.md) |\n');
+  });
+
+  it('never touches an excluded attachment, and moves a unit named by a folder glob', async () => {
+    await h.set({ attachmentUnitFolderPaths: ['*_unit/'], excludePaths: ['LOCKED'] });
+    await h.open('mix/n.md');
+    await h.command('collect-attachments-in-file');
+    expect(await h.list('mix')).toEqual(['mix/assets/a_unit/1.png', 'mix/assets/a_unit/2.png', 'mix/n.md']);
+    expect(await h.exists('locked/l.png')).toBe(true);
+    await h.set({ attachmentUnitFolderPaths: ['*_files'], excludePaths: [] });
   });
 
   it('reports what is wrong, and nothing else', async () => {

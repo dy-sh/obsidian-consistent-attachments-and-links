@@ -1,6 +1,6 @@
 // Runs code inside a real desktop Obsidian that uses a throwaway profile and vault.
 // The user's own Obsidian profile and vaults are never touched.
-import { type ChildProcess, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -21,14 +21,14 @@ export class ObsidianHarness {
   private readonly pending = new Map<number, (message: CdpMessage) => void>();
 
   public readonly vaultPath: string;
-  private readonly process: ChildProcess;
+  private readonly port: number;
   private readonly root: string;
   private readonly socket: WebSocket;
 
-  private constructor(vaultPath: string, root: string, child: ChildProcess, socket: WebSocket) {
+  private constructor(vaultPath: string, root: string, port: number, socket: WebSocket) {
     this.vaultPath = vaultPath;
     this.root = root;
-    this.process = child;
+    this.port = port;
     this.socket = socket;
     socket.addEventListener('message', (event) => {
       const message = JSON.parse(String(event.data)) as CdpMessage;
@@ -61,7 +61,18 @@ export class ObsidianHarness {
     copyNewestApp(profile);
 
     const port = await getFreePort();
-    const child = spawn(getExecutable(), [`--user-data-dir=${profile}`, `--remote-debugging-port=${String(port)}`], { stdio: 'ignore' });
+    // Windows behind other windows must run at full speed too.
+    const flags = ['--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'];
+    spawn(getExecutable(), [`--user-data-dir=${profile}`, `--remote-debugging-port=${String(port)}`, ...flags], { stdio: 'ignore' });
+    try {
+      return await ObsidianHarness.connect(options, vaultPath, root, port);
+    } catch (error) {
+      await close(port);
+      throw error;
+    }
+  }
+
+  private static async connect(options: VaultOptions, vaultPath: string, root: string, port: number): Promise<ObsidianHarness> {
     const url = await waitFor(async () => {
       const targets = await fetch(`http://127.0.0.1:${String(port)}/json`).then(async (r) => await r.json() as CdpTarget[]).catch(() => []);
       return targets.find((target) => target.type === 'page' && target.url.startsWith('app://obsidian.md/index.html'))?.webSocketDebuggerUrl;
@@ -71,7 +82,7 @@ export class ObsidianHarness {
       socket.addEventListener('open', resolve);
       socket.addEventListener('error', reject);
     });
-    const harness = new ObsidianHarness(vaultPath, root, child, socket);
+    const harness = new ObsidianHarness(vaultPath, root, port, socket);
     await waitFor(async () => await harness.run('return !!window.app?.workspace?.layoutReady && app.metadataCache.initialized !== false').catch(() => false));
     if (options.withPlugin !== false) {
       await harness.run(`await app.plugins.setEnable(true); await app.plugins.enablePluginAndSave('${PLUGIN_ID}');`);
@@ -102,21 +113,8 @@ export class ObsidianHarness {
   }
 
   public async stop(): Promise<void> {
-    const exited = new Promise((resolve) => {
-      if (this.process.exitCode !== null) {
-        resolve(undefined);
-        return;
-      }
-      this.process.once('exit', resolve);
-      setTimeout(() => {
-        this.process.kill();
-        resolve(undefined);
-      }, 4000);
-    });
-    // Closing the browser never answers, so only the exit of the process is awaited.
-    this.socket.send(JSON.stringify({ id: this.nextId++, method: 'Browser.close' }));
-    await exited;
     this.socket.close();
+    await close(this.port);
     try {
       rmSync(this.root, { force: true, maxRetries: 5, recursive: true, retryDelay: 300 });
     } catch {
@@ -164,6 +162,23 @@ function copyNewestApp(profile: string): void {
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
   if (newest) {
     copyFileSync(join(source, newest), join(profile, newest));
+  }
+}
+
+/** Asks Obsidian to quit. The process that was started may be gone already, because Obsidian can restart itself. */
+async function close(port: number): Promise<void> {
+  const address = `http://127.0.0.1:${String(port)}/json/version`;
+  const isRunning = (): Promise<boolean> => fetch(address).then(() => true, () => false);
+  const version = await fetch(address).then(async (response) => await response.json() as CdpTarget).catch(() => null);
+  if (!version) {
+    return;
+  }
+  const socket = new WebSocket(version.webSocketDebuggerUrl);
+  socket.addEventListener('open', () => {
+    socket.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
+  });
+  for (let attempt = 0; attempt < 50 && await isRunning(); attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }
 

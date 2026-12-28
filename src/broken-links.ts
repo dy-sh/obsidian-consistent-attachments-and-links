@@ -2,6 +2,7 @@ import { type App, Notice, type TFile } from 'obsidian';
 
 import type { Context } from './context.ts';
 
+import { getReportPath } from './attachments.ts';
 import { formatLinkText, parseLinkText } from './link-text.ts';
 import { editRefs, getLinkPath, getRefs, type PathStyle, type Ref, resolveRef } from './links.ts';
 import { chooseTargets } from './modals.ts';
@@ -21,7 +22,7 @@ export async function findBrokenLinks(context: Context): Promise<BrokenLink[]> {
   const files = groupByName(app.vault.getFiles());
   const result: BrokenLink[] = [];
   await context.forEach('Looking for broken links:', app.vault.getMarkdownFiles(), (note) => {
-    if (!settings.isIgnored(note.path) && settings.isNote(note.path) && note.path !== settings.data.consistencyReportFile) {
+    if (!settings.isIgnored(note.path) && settings.isNote(note.path) && note.path !== getReportPath(settings.data.consistencyReportFile)) {
       for (const ref of getRefs(app.metadataCache.getFileCache(note))) {
         const link = parseLinkText(ref.original);
         if (link && link.path !== '' && !resolveRef(app, ref, note.path)) {

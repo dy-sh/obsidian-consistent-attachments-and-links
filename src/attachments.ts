@@ -55,7 +55,17 @@ export async function getSourcePaths(context: Context, target: TFile): Promise<s
       result.add(canvas.path);
     }
   }
+  result.delete(getReportPath(context.settings.data.consistencyReportFile));
   return [...result];
+}
+
+/** The note with the consistency report. It links to files only to name them, so it does not count as a user of them. */
+export function getReportPath(setting: string): string {
+  const path = join(setting.trim()) ?? '';
+  if (path === '') {
+    return 'consistency-report.md';
+  }
+  return path.toLowerCase().endsWith('.md') ? path : `${path}.md`;
 }
 
 /** Returns the path itself when it is free, or the path with ` 1`, ` 2`, … added to the name. */

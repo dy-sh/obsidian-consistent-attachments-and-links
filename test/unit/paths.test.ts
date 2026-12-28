@@ -38,6 +38,7 @@ describe('PathMatcher', () => {
     expect(matches('a/b', 'a/b')).toBe(true);
     expect(matches('a/b/', 'a/b/c.md')).toBe(true);
     expect(matches('a/b', 'a/bc.md')).toBe(false);
+    expect(matches('A/b', 'a/B/c.md')).toBe(true);
   });
 
   it('matches globs', () => {

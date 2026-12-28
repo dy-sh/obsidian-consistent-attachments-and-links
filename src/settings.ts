@@ -94,11 +94,12 @@ export class Settings {
   }
 
   public isAttachmentUnitFolder(path: string): boolean {
-    return this.attachmentUnitFolders.matches(path);
+    // The second form is for entries that match only folders, such as `*_files/`.
+    return this.attachmentUnitFolders.matches(path) || this.attachmentUnitFolders.matches(`${path}/`);
   }
 
   public isExcludedFromCollecting(path: string): boolean {
-    return this.excludedFromCollecting.matches(path);
+    return this.excluded.matches(path) || this.excludedFromCollecting.matches(path);
   }
 
   public isIgnored(path: string): boolean {

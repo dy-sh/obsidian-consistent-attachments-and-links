@@ -1,10 +1,11 @@
 {
   "id": "consistent-attachments-and-links",
   "name": "Consistent Attachments and Links",
-  "version": "7.1.0",
+  "version": "7.1.1",
   "minAppVersion": "1.6.7",
   "description": "Keep attachments with their notes and links valid when files are moved, renamed or deleted.",
   "author": "Dmitry Savosh",
   "authorUrl": "https://github.com/dy-sh/",
+  "fundingUrl": "",
   "isDesktopOnly": false
 }
