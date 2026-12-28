@@ -6,6 +6,5 @@
   "description": "Deprecated: install Vault Caretaker instead. Points to it and does nothing else.",
   "author": "Dmitry Savosh",
   "authorUrl": "https://github.com/dy-sh/",
-  "isDesktopOnly": false,
-  "fundingUrl": "https://www.buymeacoffee.com/mnaoumov"
+  "isDesktopOnly": false
 }
