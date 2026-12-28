@@ -168,8 +168,8 @@ function copyNewestApp(profile: string): void {
 /** Asks Obsidian to quit. The process that was started may be gone already, because Obsidian can restart itself. */
 async function close(port: number): Promise<void> {
   const address = `http://127.0.0.1:${String(port)}/json/version`;
-  const isRunning = (): Promise<boolean> => fetch(address).then(() => true, () => false);
-  const version = await fetch(address).then(async (response) => await response.json() as CdpTarget).catch(() => null);
+  const isRunning = (): Promise<boolean> => fetch(address, { signal: AbortSignal.timeout(1000) }).then(() => true, () => false);
+  const version = await fetch(address, { signal: AbortSignal.timeout(1000) }).then(async (response) => await response.json() as CdpTarget).catch(() => null);
   if (!version) {
     return;
   }
