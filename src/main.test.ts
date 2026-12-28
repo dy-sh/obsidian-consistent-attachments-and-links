@@ -1,14 +1,20 @@
 import {
   describe,
   expect,
-  it
+  it,
+  vi
 } from 'vitest';
 
-import mainDefault from './main.ts';
+import MainPlugin from './main.ts';
 import { Plugin } from './plugin.ts';
 
+vi.mock('./plugin.ts', () => ({
+  // eslint-disable-next-line @typescript-eslint/no-extraneous-class -- Minimal stand-in for the Plugin class.
+  Plugin: class {}
+}));
+
 describe('main', () => {
-  it('should re-export Plugin as default', () => {
-    expect(mainDefault).toBe(Plugin);
+  it('should re-export the Plugin class as the default export', () => {
+    expect(MainPlugin).toBe(Plugin);
   });
 });

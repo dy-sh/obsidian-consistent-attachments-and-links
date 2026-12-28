@@ -1,12 +1,12 @@
+import process from 'node:process';
 import {
   CliTaskResult,
   wrapCliTask
-} from '@mnaoumov/typescript-dev-toolkit/cli-utils';
+} from 'obsidian-dev-utils/script-utils/cli-utils';
 import {
   findOverExposure,
   formatOverExposureFindings
-} from '@mnaoumov/typescript-dev-toolkit/linters/over-exposure';
-import process from 'node:process';
+} from 'obsidian-dev-utils/script-utils/linters/over-exposure';
 
 await wrapCliTask(() => {
   const findings = findOverExposure({ projectFolder: process.cwd() });

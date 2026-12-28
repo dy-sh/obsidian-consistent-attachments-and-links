@@ -1,31 +1,95 @@
 # Consistent Attachments and Links
 
-[![GitHub release](https://img.shields.io/github/v/release/dy-sh/obsidian-consistent-attachments-and-links)](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/releases) [![Obsidian downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=%24%5B%27consistent-attachments-and-links%27%5D.downloads&label=Obsidian%20downloads)](https://community.obsidian.md/plugins/consistent-attachments-and-links) [![Minimum Obsidian version](https://img.shields.io/github/manifest-json/minAppVersion/dy-sh/obsidian-consistent-attachments-and-links?label=Obsidian)](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/master/manifest.json)
+[![GitHub release](https://img.shields.io/github/v/release/dy-sh/obsidian-consistent-attachments-and-links)](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/releases) [![GitHub downloads](https://img.shields.io/github/downloads/dy-sh/obsidian-consistent-attachments-and-links/total)](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/releases) [![Coverage: 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/dy-sh/obsidian-consistent-attachments-and-links)
 
-An [Obsidian](https://obsidian.md/) plugin that reports links whose written path does not lead to their target and misplaced attachments, and repairs broken links and incompatible file names.
+[Obsidian](https://obsidian.md/) resolves links with a clever search that only Obsidian has, so a vault can be perfectly navigable inside it and full of dead links the moment you open a note anywhere else — in another editor, published to GitHub, or exported as a folder. Move a note and its attachments stay behind; delete one and you either strand files or take someone else's with you.
+
+This plugin makes a vault consistent in the plainest sense: every link a real relative path in standard Markdown, every attachment in its note's own folder. Then it keeps it that way — moving attachments with their note, updating links on rename, and cleaning up what is left behind.
 
 > [!WARNING]
 >
-> **Version 6.0.0 contains none of these features.** They were removed in that release, which only shows a notice suggesting a different plugin. To keep using the features, install version [5.5.0](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/releases/tag/5.5.0), the last release before the plugin was marked as deprecated.
+> As the plugin might change your vault layout, it is crucial that you backup your vault before making any massive changes with this plugin!
 
-## Installing version 5.5.0
-
-1. Download `main.js`, `manifest.json` and `styles.css` from the [5.5.0 release](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/releases/tag/5.5.0).
-2. Put them in `<your vault>/.obsidian/plugins/consistent-attachments-and-links/`, replacing the files that are there. Leave `data.json` in place: it holds your settings.
-3. Restart Obsidian, and do not update this plugin to 6.0.0.
-
-Version 5.5.0 requires the [Advanced Rename and Delete Handler](https://community.obsidian.md/plugins/advanced-rename-and-delete-handler) plugin.
-
-What version 5.5.0 does is described in [its README](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/5.5.0/README.md).
-
-## Where the old features went
-
-<!-- The span keeps #attachment-subfolder-setting resolving: plugin versions before 3.0.0 link to it. -->
 <!-- markdownlint-disable MD033 -->
 
-<span id="attachment-subfolder-setting"></span>Some features left the plugin in earlier versions: [Where the old features went](<./docs/where-the-old-features-went.md>) lists them.
+<a href="https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/HEAD/images/screenshots/screenshot-desktop-1.png"><img src="images/screenshots/screenshot-desktop-1.png" alt="Wikilinks: fine here, broken everywhere else" width="600"></a>
+
+<details>
+<summary>More screenshots</summary>
+
+<div>
+<a href="https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/HEAD/images/screenshots/screenshot-desktop-2.png"><img src="images/screenshots/screenshot-desktop-2.png" alt="Standard Markdown links, and paths that really resolve" width="600"></a>
+<a href="https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/HEAD/images/screenshots/screenshot-desktop-3.png"><img src="images/screenshots/screenshot-desktop-3.png" alt="Attachments collected beside their own note" width="600"></a>
+<a href="https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/HEAD/images/screenshots/screenshot-desktop-4.png"><img src="images/screenshots/screenshot-desktop-4.png" alt="Move the note and its attachment follows" width="600"></a>
+<a href="https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/HEAD/images/screenshots/screenshot-desktop-5.png"><img src="images/screenshots/screenshot-desktop-5.png" alt="A report of every bad link, changing nothing" width="600"></a>
+<a href="https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/HEAD/images/screenshots/screenshot-mobile-1.png"><img src="images/screenshots/screenshot-mobile-1.png" alt="Wikilinks: fine here, broken everywhere else" width="270"></a>
+<a href="https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/HEAD/images/screenshots/screenshot-mobile-2.png"><img src="images/screenshots/screenshot-mobile-2.png" alt="Standard Markdown links, and paths that really resolve" width="270"></a>
+<a href="https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/HEAD/images/screenshots/screenshot-mobile-3.png"><img src="images/screenshots/screenshot-mobile-3.png" alt="Attachments collected beside their own note" width="270"></a>
+<a href="https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/HEAD/images/screenshots/screenshot-mobile-4.png"><img src="images/screenshots/screenshot-mobile-4.png" alt="Move the note and its attachment follows" width="270"></a>
+<a href="https://github.com/dy-sh/obsidian-consistent-attachments-and-links/blob/HEAD/images/screenshots/screenshot-mobile-5.png"><img src="images/screenshots/screenshot-mobile-5.png" alt="A report of every bad link, changing nothing" width="270"></a>
+</div>
+
+</details>
 
 <!-- markdownlint-enable MD033 -->
+
+## Demo vault
+
+**The documentation is a demo vault.** Every feature has a note that explains what it does and why you would want it, with example notes to run it against.
+
+**[Start reading here](<./demo-vault/00 Start.md>)** — it is plain markdown, so it works on GitHub with nothing installed.
+
+A copy of the vault ships with every release. You can access it via any of the following:
+
+1. Running the **Consistent Attachments and Links: Open demo vault** command.
+2. Downloading `consistent-attachments-and-links-demo-vault-<version>.zip` (`<version>` is the release version) from the [Releases](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/releases).
+3. Browsing its source in [`demo-vault/`](./demo-vault/README.md) in this repository.
+
+## What it does
+
+- **Attachments follow their note.** Move or delete a note and its attachments go with it — safely, never taking a file another note still references. [01 Attachments move with their note](<./demo-vault/01 Attachments move with their note.md>)
+- **Links stay valid.** Renaming and moving rewrite the links that point at what you touched. [02 Links stay valid on rename and move](<./demo-vault/02 Links stay valid on rename and move.md>)
+- **Audit the whole vault** and get a report of bad links, bad embed paths, wikilinks and wiki-embeds, changing nothing. [03 Check vault consistency](<./demo-vault/03 Check vault consistency.md>)
+- **Convert an existing vault** — wikilinks to Markdown links, paths to relative, attachments collected into place, empty folders swept — in one command or step by step. [04 Reorganize and convert links](<./demo-vault/04 Reorganize and convert links.md>) · [07 Commands](<./demo-vault/07 Commands.md>)
+- **Settings**, including which of the destructive operations are unlocked. [05 Settings](<./demo-vault/05 Settings.md>)
+- **Obsidian's own settings matter too** — link format, attachment location — and the vault explains which ones to change and why. [06 Recommended Obsidian settings](<./demo-vault/06 Recommended Obsidian settings.md>)
+
+<!-- markdownlint-disable MD033 -->
+## `Attachment Subfolder` setting <span id="attachment-subfolder-setting"></span>
+<!-- markdownlint-enable MD033 -->
+
+Moved to [06 Recommended Obsidian settings](<./demo-vault/06 Recommended Obsidian settings.md>).
+
+Since [v3.0.0](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/releases/tag/3.0.0) this setting is no longer managed by the plugin; it follows Obsidian's built-in [`Default location for new attachments`](https://help.obsidian.md/Editing+and+formatting/Attachments#Change+default+attachment+location). This heading stays so links already pointing at it keep resolving.
+
+## Installation
+
+The plugin is available in [the official Community Plugins repository](https://community.obsidian.md/plugins/consistent-attachments-and-links).
+
+### Beta versions
+
+To install the latest beta release of this plugin (regardless if it is available in [the official Community Plugins repository](https://community.obsidian.md) or not), follow these steps:
+
+1. Ensure you have the [BRAT plugin](https://community.obsidian.md/plugins/obsidian42-brat) installed and enabled.
+2. Click [Install via BRAT](https://intradeus.github.io/http-protocol-redirector?r=obsidian://brat?plugin=https://github.com/dy-sh/obsidian-consistent-attachments-and-links).
+3. An Obsidian pop-up window should appear. In the window, click the `Add plugin` button once and wait a few seconds for the plugin to install.
+
+## Upgrading from versions 4.0.0 to 6.0.0
+
+Those versions removed most features of this plugin. Version 7.0.0 brings them back, so no other plugin is needed.
+
+- If the `Advanced Rename and Delete Handler` plugin is enabled, this plugin leaves renames and deletions to it, so that one change is never handled twice. Disable that plugin to let this one move attachments and update links.
+- Check this plugin's settings after the upgrade: some of them could have been moved to other plugins or removed by those versions.
+
+## Debugging
+
+By default, debug messages for this plugin are hidden.
+
+To show them, run the following command:
+
+```js
+window.DEBUG.enable('consistent-attachments-and-links');
+```
 
 ## Changelog
 
@@ -34,12 +98,6 @@ All notable changes to this project will be documented in the [CHANGELOG](./CHAN
 ## Contributing
 
 Contributions are welcome — see [CONTRIBUTING](./CONTRIBUTING.md) to get set up.
-
-### Filing an issue (for AI agents and humans)
-
-Open issues through the [issue forms](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/issues/new/choose), not as blank issues.
-
-Filing from the CLI or the API (`gh issue create --body`, or an AI agent filing for you) skips the form, and `gh issue create --template` cannot load an issue form. In that case, open the matching form in [`.github/ISSUE_TEMPLATE/`](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/tree/HEAD/.github/ISSUE_TEMPLATE), copy every field as a `### <label>` heading in the form's order, and fill in each one. Always state the plugin version, the Obsidian version and your operating system.
 
 ## License
 

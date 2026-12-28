@@ -1,3 +1,3 @@
-import { exec } from '@mnaoumov/typescript-dev-toolkit/exec';
+import { exec } from 'obsidian-dev-utils/script-utils/exec';
 
 await exec('czg');

@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 7.0.0
+
+This release restores the plugin. It is based on 3.35.5, the last version that had all of its features, and it no longer requires or suggests any other plugin.
+
+### Restored
+
+- moving and deleting attachments with their note, and updating links on rename and move
+- collecting attachments, and `Move attachment to proper folder`
+- `Reorganize vault`, `Delete empty folders`, and the commands that convert links and paths
+
+### Fixed
+
+- `Move attachment to proper folder` did nothing for an attachment used by exactly one note ([#160](https://github.com/dy-sh/obsidian-consistent-attachments-and-links/issues/160))
+
+### Changed
+
+- while `Advanced Rename and Delete Handler` is enabled, renames and deletions are left to it, so that one change is never handled twice
+- settings that versions 4.0.0 to 5.7.0 had set aside for other plugins are restored where they are still in `data.json`
+
+### Removed
+
+- the features added in 4.0.0 to 5.7.0: `Fix broken links`, `Fix incompatible paths`, `Undo a bulk operation` and the extra sections of the consistency report
+
 ## 6.0.0
 
 This plugin is deprecated. It now only shows how to move to [`Vault Caretaker`](https://community.obsidian.md/plugins/vault-caretaker). Install it, accept its offer to import these settings, then uninstall `Consistent Attachments and Links`.

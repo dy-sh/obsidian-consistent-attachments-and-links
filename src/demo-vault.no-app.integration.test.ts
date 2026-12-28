@@ -1,19 +1,19 @@
-import { registerDemoVaultCoverageSuite } from '@mnaoumov/obsidian-dev-toolkit/demo-vault-coverage';
-import { getRootFolder } from '@mnaoumov/typescript-dev-toolkit/root';
 import process from 'node:process';
+import { registerDemoVaultCoverageSuite } from 'obsidian-dev-utils/script-utils/demo-vault-coverage';
+import { getRootFolder } from 'obsidian-dev-utils/script-utils/root';
 
 // Keeps the in-repo `demo-vault/` in sync with the plugin's public surface WITHOUT
-// launching Obsidian: it reflects the real config from source and asserts every
-// setting is documented in a note, and that the guard note/member still exist
-// (rename drift). `Consistent Attachments and Links`'s only feature is the successor suggestion, which
-// has no public interface type, so only the PluginSettings config class is reflected;
-// the runtime behavior is covered by the other integration tests.
+// Launching Obsidian: it reflects the real config from source and asserts every
+// Setting is documented in a note, and that the guard note/member still exist
+// (rename drift). This plugin's feature surface is a set of file-operation reactions
+// And commands with no public API interface, so only the PluginSettings config class
+// Is reflected; the plugin's runtime behavior is covered by the other tests.
 registerDemoVaultCoverageSuite({
   configInterfaces: [{ interfaceName: 'PluginSettings', sourcePath: 'src/plugin-settings.ts' }],
   interfaces: [],
   nonTrivialGuard: {
-    expectDemoNote: '01 Successor suggestion.md',
-    expectMember: 'isVaultCaretakerSuggestionDeclined',
+    expectDemoNote: '05 Settings.md',
+    expectMember: 'shouldMoveAttachmentsWithNote',
     interfaceName: 'PluginSettings',
     sourcePath: 'src/plugin-settings.ts'
   },

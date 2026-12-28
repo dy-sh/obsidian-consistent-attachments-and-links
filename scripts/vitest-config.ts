@@ -1,14 +1,50 @@
-import type { ObsidianPluginVitestConfigContext } from '@mnaoumov/obsidian-dev-toolkit/test-runners/vitest-config';
+import type { ObsidianPluginVitestConfigContext } from 'obsidian-dev-utils/script-utils/test-runners/vitest-config';
 import type { TestProjectConfiguration } from 'vitest/config';
 
-import { defineObsidianPluginVitestConfig } from '@mnaoumov/obsidian-dev-toolkit/test-runners/vitest-config';
+import { defineObsidianPluginVitestConfig } from 'obsidian-dev-utils/script-utils/test-runners/vitest-config';
 
 /**
- * The suite that writes `images/screenshots/screenshot-desktop-*.png`. It is named `*.desktop-capture.` rather
- * than `*.desktop.` so it matches none of the standard project globs: capturing is an explicit operation
- * (`npm run capture:screenshots`), not something every test run does.
+ * The screenshot-capture suites (T461-P21) that write
+ * `images/screenshots/screenshot-*.png`.
+ *
+ * They are named `*.desktop-capture.` / `*.android-capture.` rather than
+ * `*.desktop.` / `*.android.` so they match NONE of the standard project globs.
+ * That keeps them out of `npm run test:integration` entirely — capturing is an
+ * explicit operation (`npm run capture:screenshots`), not something every test
+ * run does. Folding them into the standard projects would rewrite ten PNGs on
+ * every run and dirty the tree mid-release.
  */
 const DESKTOP_CAPTURE_TEST_FILES = 'src/**/*.desktop-capture.integration.test.ts';
+const ANDROID_CAPTURE_TEST_FILES = 'src/**/*.android-capture.integration.test.ts';
+
+/**
+ * The AVD the mobile shots are taken on: 900x1600 at density 320, which is
+ * exactly the size the community store asks for, so the capture needs no crop,
+ * no rescale and no letterbox. The shared `obsidian_test` AVD is a Pixel 10 Pro
+ * XL at 1344x2994 (~9:20) and cannot produce it; resizing that one at runtime
+ * destroys the Appium session, because the display change recreates the
+ * activity and with it the WebView the session is attached to.
+ *
+ * Needs one-time provisioning — see [[T461-P21]].
+ */
+const SCREENSHOT_AVD_NAME = 'obsidian_screenshots';
+
+const APPIUM_URL = 'http://localhost:4723';
+
+/**
+ * This AVD is cold-booted and rarely used, so Obsidian's first layout on it is
+ * far slower than on the well-warmed shared one; the 90s default expires while
+ * it is still starting up.
+ */
+const LAYOUT_READY_TIMEOUT_IN_MILLISECONDS = 240_000;
+
+/**
+ * Longer than the 30s default, and specific to this plugin: its commands walk
+ * the WHOLE vault through an internal queue and return before the work is done,
+ * so a shot has to run the command and then wait for the vault to change. That
+ * pair does not fit in the default budget.
+ */
+const CAPTURE_TEST_TIMEOUT_IN_MILLISECONDS = 120_000;
 
 /**
  * The demo-vault button suite. It drives a real desktop Obsidian like the desktop project, but opens
@@ -33,7 +69,24 @@ export const config = defineObsidianPluginVitestConfig({
         test: {
           ...context.desktop,
           include: [DESKTOP_CAPTURE_TEST_FILES],
-          name: 'capture-screenshots:desktop'
+          name: 'capture-screenshots:desktop',
+          testTimeout: CAPTURE_TEST_TIMEOUT_IN_MILLISECONDS
+        }
+      },
+      {
+        test: {
+          ...context.android,
+          environmentOptions: {
+            obsidianTransport: {
+              appiumUrl: APPIUM_URL,
+              avdName: SCREENSHOT_AVD_NAME,
+              layoutReadyTimeoutInMilliseconds: LAYOUT_READY_TIMEOUT_IN_MILLISECONDS,
+              type: 'obsidian-android-appium'
+            }
+          },
+          include: [ANDROID_CAPTURE_TEST_FILES],
+          name: 'capture-screenshots:android',
+          testTimeout: CAPTURE_TEST_TIMEOUT_IN_MILLISECONDS
         }
       },
       {

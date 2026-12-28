@@ -1,3 +1,3 @@
-import { execFromRoot } from '@mnaoumov/typescript-dev-toolkit/root';
+import { execFromRoot } from 'obsidian-dev-utils/script-utils/root';
 
 await execFromRoot('husky');

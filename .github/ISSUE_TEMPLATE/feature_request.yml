@@ -2,7 +2,6 @@ name: Feature request
 description: Request a feature and help improve the plugin
 title: "[FR] Don't forget to write a meaningful title"
 labels: enhancement
-assignees: mnaoumov
 body:
   - type: markdown
     attributes:
@@ -39,7 +38,6 @@ body:
     validations:
       required: true
   - type: input
-    id: plugin-version
     attributes:
       label: Plugin version
       description: ⚠️ Must be the latest version. If not, explain why above.
@@ -56,22 +54,24 @@ body:
   - type: textarea
     attributes:
       label: Attachments
-      description: Optional, but strongly encouraged. Attach a video showing the current behavior and a sample vault where the feature could be applied. They help the maintainer understand the request and speed up the implementation.
+      description: Attach a video and a sample vault.
       placeholder: Drag and drop files here.
   - type: dropdown
     attributes:
       label: Video
-      description: Optional, but strongly encouraged.
       options:
         - "Not attached. ⚠️ Providing a video helps the maintainer understand the request and speeds up implementation."
         - "Attached"
+    validations:
+      required: true
   - type: dropdown
     attributes:
       label: Sample vault
-      description: Optional, but strongly encouraged.
       options:
         - "Not attached. ⚠️ Providing a sample vault helps the maintainer understand the request and speeds up implementation."
         - "Attached"
+    validations:
+      required: true
   - type: checkboxes
     attributes:
       label: Confirmations
