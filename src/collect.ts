@@ -30,7 +30,7 @@ export async function collectAttachments(context: Context, notes: readonly TFile
       const folder = await getAttachmentFolder(context, note.path, attachment.name);
       const unitPath = getUnitFolderPath(context, attachment.path);
       const item = (unitPath !== null && app.vault.getFolderByPath(unitPath)) || attachment;
-      if (settings.isExcludedFromCollecting(attachment.path) || dirname(item.path) === folder || isInFolder(folder, item.path) || isInFolder(note.path, item.path)) {
+      if (settings.isExcludedFromCollecting(attachment.path) || settings.isShared(attachment.path) || dirname(item.path) === folder || isInFolder(folder, item.path) || isInFolder(note.path, item.path)) {
         continue;
       }
 
@@ -91,6 +91,10 @@ export async function moveToProperFolder(context: Context, attachments: readonly
 
   await context.forEach('Moving attachments:', attachments, async (attachment) => {
     if (isCancelled || settings.isIgnored(attachment.path)) {
+      return;
+    }
+    if (settings.isShared(attachment.path)) {
+      new Notice(`${attachment.path} is in a shared attachment folder, so it stays where it is.`);
       return;
     }
     const notes = (await getSourcePaths(context, attachment)).map((path) => app.vault.getFileByPath(path)).filter((note): note is TFile => note !== null);

@@ -120,7 +120,7 @@ export async function handleDeletion(context: Context, note: TFile, cache: Cache
     for (const attachment of attachments) {
       const isPresent = app.vault.getFileByPath(attachment.path) === attachment;
       // A note moved outside Obsidian looks deleted, and its links are broken until the user repairs them.
-      if (isPresent && !isMentionedInBrokenLinks(context, attachment) && !settings.isIgnored(attachment.path) && (await getSourcePaths(context, attachment)).every((source) => source === path)) {
+      if (isPresent && !isMentionedInBrokenLinks(context, attachment) && !settings.isIgnored(attachment.path) && !settings.isShared(attachment.path) && (await getSourcePaths(context, attachment)).every((source) => source === path)) {
         folders.push(dirname(attachment.path));
         await app.fileManager.trashFile(attachment);
       }
@@ -221,7 +221,7 @@ async function getOwnAttachments(context: Context, note: TFile): Promise<OwnAtta
   const noteFolder = dirname(note.path);
   const result: OwnAttachment[] = [];
   for (const file of await getLinkedAttachments(context, note)) {
-    if (settings.isIgnored(file.path) || (await getSourcePaths(context, file)).some((source) => source !== note.path)) {
+    if (settings.isIgnored(file.path) || settings.isShared(file.path) || (await getSourcePaths(context, file)).some((source) => source !== note.path)) {
       continue;
     }
     const attachmentFolder = await getAttachmentFolder(context, note.path, file.name);

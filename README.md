@@ -46,7 +46,7 @@ Moving files outside Obsidian, for example in Explorer or Finder, does not trigg
 | --- | --- |
 | `Check vault consistency` | Writes a report and changes nothing else |
 | `Fix broken links` | Finds the files that broken links may have meant, and lets you choose |
-| `Fix incompatible names` | Renames files with names that do not work on every system or in links. Shows the list first |
+| `Fix incompatible names` | Renames files with names that do not work on every system or in links, or that differ only in letter case. Shows the list first |
 | `Collect attachments in current note`, `in current folder`, `in entire vault` | Moves attachments to the folders where they belong |
 | `Move attachment to proper folder` | Does the same for the attachment that is open |
 | `Replace all wikilinks with Markdown links` | `[[note]]` becomes `[note](note.md)` |
@@ -66,7 +66,7 @@ The four commands that convert links also exist for the current note only. The c
 - **Bad links**, **Bad embeds**, **Bad frontmatter links**: the path does not lead to the file, or the heading, block or view does not exist. Obsidian finds a file by its name even when the path is wrong, but other programs do not, so such links are listed too.
 - **Wiki links**, **Wiki embeds**: links that only Obsidian understands.
 - **Misplaced attachments**: what `Collect attachments` would move.
-- **Incompatible names**: what `Fix incompatible names` would rename.
+- **Incompatible names**: what `Fix incompatible names` would rename. It also names files that Obsidian hides, because on disk their names differ from another name only in the form of Unicode characters. Rename those outside Obsidian.
 
 Each section lists up to 1,000 links.
 
@@ -88,6 +88,7 @@ Each section lists up to 1,000 links.
 
 - `Collect attachments automatically` (off): after each edit of a note
 - `Attachment used by several notes`: skip, move, copy, ask, or stop. There is one setting for collecting and one for `Move attachment to proper folder`.
+- `Shared attachment folders`: attachments there belong to all notes. They are never collected, moved or deleted with a note, and the report does not call them misplaced.
 - `Attachments that are never collected`
 - `Folders that count as one attachment`: for example, `*_files` for saved web pages, whose files must stay together
 

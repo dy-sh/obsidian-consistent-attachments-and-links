@@ -59,6 +59,7 @@ export class SettingsTab extends PluginSettingTab {
       Skip: 'Skip'
     });
     this.addList('excludePathsFromAttachmentCollecting', 'Attachments that are never collected', PATHS_HELP);
+    this.addList('sharedAttachmentPaths', 'Shared attachment folders', `Attachments here belong to all notes, such as logos and templates. They are never collected, moved or deleted with a note, and the report does not call them misplaced. ${PATHS_HELP}`);
     this.addList('attachmentUnitFolderPaths', 'Folders that count as one attachment', `When an attachment inside such a folder is collected, the whole folder moves. Useful for a saved web page with its files. ${PATHS_HELP}`);
     this.addToggle('shouldAddCommandsToFileMenu', 'Add commands to file menu', 'Show the commands for attachments in the context menu of files and folders.');
 

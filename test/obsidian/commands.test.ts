@@ -25,6 +25,11 @@ beforeAll(async () => {
       'locked/l.png': 'l',
       'src/a_unit/1.png': '1',
       'src/a_unit/2.png': '2',
+      'shares/n.md': '![](../common/c.png)',
+      'common/c.png': 'c',
+      // The same letter as one character and as two.
+      'twins/\u00E9.md': 'x',
+      'twins/e\u0301.md': 'y',
       'trio/n.md': 'x',
       'trio/z.png': 'z',
       'trio/1/n.md': '![](../z.png)',
@@ -48,7 +53,7 @@ beforeAll(async () => {
       'names/a#b.md': 'x',
       'names/n.md': '[l](a%23b.md)'
     },
-    pluginData: { attachmentUnitFolderPaths: ['*_files'] }
+    pluginData: { attachmentUnitFolderPaths: ['*_files'], sharedAttachmentPaths: ['common'] }
   });
   h = createHelpers(harness);
 });
@@ -134,7 +139,9 @@ describe('commands', () => {
     expect(section('Bad links')).not.toMatch(/\[ok\]|\[v\]|\[p\]\(p/);
     expect(section('Wiki links')).toContain('`[[t]]`');
     expect(section('Misplaced attachments')).toContain('`loose/target.png` belongs in `rep/assets`');
-    expect(section('Incompatible names')).toContain('a#b.md');
+    expect(section('Incompatible names')).toContain('`a#b.md` (would become `a-b.md`)');
+    expect(section('Incompatible names')).toContain('2 files on disk have this name');
+    expect(section('Misplaced attachments')).not.toContain('common/c.png');
     expect(await harness.run('return Object.values(app.metadataCache.resolvedLinks["consistency-report.md"]).length > 0')).toBe(true);
   });
 

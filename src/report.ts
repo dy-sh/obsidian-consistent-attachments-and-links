@@ -5,7 +5,7 @@ import type { Context } from './context.ts';
 import { ensureFolder, getAttachmentFolder, getLinkedAttachments, getReportPath } from './attachments.ts';
 import { formatLinkText, type LinkText, parseLinkText } from './link-text.ts';
 import { getExactTarget, getRefs, type Ref, resolveRef } from './links.ts';
-import { findIncompatible } from './names.ts';
+import { findHiddenTwins, findIncompatible } from './names.ts';
 import { dirname, relativePath } from './paths.ts';
 
 /** Obsidian renders the report as one note, and a report of many megabytes makes it crash on every start. */
@@ -88,13 +88,18 @@ export async function checkConsistency(context: Context): Promise<void> {
     }
     for (const attachment of await getLinkedAttachments(context, note)) {
       const folder = await getAttachmentFolder(context, note.path, attachment.name);
-      if (dirname(attachment.path) !== folder && !settings.isExcludedFromCollecting(attachment.path)) {
+      if (dirname(attachment.path) !== folder && !settings.isExcludedFromCollecting(attachment.path) && !settings.isShared(attachment.path)) {
         misplaced.add(note.path, `${toCode(attachment.path)} belongs in ${toCode(folder === '' ? '/' : folder)}`);
       }
     }
   });
-  for (const file of findIncompatible(context)) {
-    names.add(file.path, toCode(file.name));
+  for (const { conflictsWith, item, newName } of findIncompatible(context)) {
+    const reason = conflictsWith ? `differs from ${toCode(conflictsWith.file.name)} only in letter case` : `would become ${toCode(newName)}`;
+    names.add(item.path, `${toCode(item.file.name)} (${reason})`);
+  }
+  for (const { folder, names: twins } of await findHiddenTwins(context)) {
+    const path = twins[0] ? `${folder === '/' ? '' : `${folder}/`}${twins[0].normalize('NFC')}` : folder;
+    names.add(path, `${String(twins.length)} files on disk have this name in different forms of Unicode, and Obsidian shows only one. Rename the others outside Obsidian`);
   }
 
   const text = [badLinks, badEmbeds, wikiLinks, wikiEmbeds, badProperties, misplaced, names].map((section) => section.toMarkdown(reportPath)).join('');

@@ -34,6 +34,9 @@ beforeAll(async () => {
       '8/from.md': '![[own8.png]]',
       '8/to.md': 'x',
       '8/assets/own8.png': 'x',
+      '9/n.md': '![[own9.png]] ![[logo9.png]]',
+      '9/assets/own9.png': 'x',
+      '9/assets/logos/logo9.png': 'x',
       '6/x/same.png': 'x',
       '6/y/n.md': '![[same.png]]'
     },
@@ -99,6 +102,16 @@ describe('events', () => {
     await harness.run('await app.internalPlugins.getPluginById("note-composer").instance.mergeFile(app.vault.getFileByPath("8/to.md"), app.vault.getFileByPath("8/from.md"))');
     await h.wait(DELETION_TIME + 500);
     expect(await h.list('8')).toEqual(['8/assets/own8.png', '8/to.md']);
+  });
+
+  it('never moves or deletes an attachment in a shared folder', async () => {
+    await h.set({ sharedAttachmentPaths: ['9/assets/logos'], shouldMoveAttachmentsWithNote: true });
+    await h.move('9/n.md', '9new/n.md');
+    expect(await h.list('9new')).toEqual(['9new/assets/own9.png', '9new/n.md']);
+    await harness.run('await app.fileManager.trashFile(app.vault.getFileByPath("9new/n.md"))');
+    await h.wait(DELETION_TIME);
+    expect([await h.exists('9new/assets/own9.png'), await h.exists('9/assets/logos/logo9.png')]).toEqual([false, true]);
+    await h.set({ shouldMoveAttachmentsWithNote: false });
   });
 
   it('opens its settings', async () => {

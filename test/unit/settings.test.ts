@@ -13,6 +13,12 @@ describe('settings', () => {
     expect(DEFAULT_SETTINGS.treatAsAttachmentExtensions).toEqual(['.excalidraw.md']);
   });
 
+  it('picks up the shared folders of versions 5.1 to 5.7', () => {
+    const settings = new Settings({ sharedAttachmentPaths: ['_assets/common'] });
+    expect(settings.isShared('_assets/common/logo.png')).toBe(true);
+    expect(settings.isShared('_assets/other.png')).toBe(false);
+  });
+
   it('reads the names used by versions 1 and 2', () => {
     expect(parseSettings({ deleteEmptyFolders: false, ignoreFiles: ['a\\.md'], ignoreFolders: ['x/'], moveAttachmentsWithNote: true, updateLinks: false })).toMatchObject({
       emptyFolderBehavior: 'Keep',

@@ -14,6 +14,8 @@ export interface SettingsData {
   excludePathsFromAttachmentCollecting: string[];
   includePaths: string[];
   moveAttachmentToProperFolderUsedByMultipleNotesMode: MoveSharedMode;
+  /** Has the name that versions 5.1.0 to 5.7.0 used. */
+  sharedAttachmentPaths: string[];
   shouldAddCommandsToFileMenu: boolean;
   shouldChangeNoteBacklinksDisplayText: boolean;
   shouldCollectAttachmentsAutomatically: boolean;
@@ -34,6 +36,7 @@ export const DEFAULT_SETTINGS: Readonly<SettingsData> = {
   excludePathsFromAttachmentCollecting: [],
   includePaths: [],
   moveAttachmentToProperFolderUsedByMultipleNotesMode: 'CopyAll',
+  sharedAttachmentPaths: [],
   shouldAddCommandsToFileMenu: true,
   shouldChangeNoteBacklinksDisplayText: true,
   shouldCollectAttachmentsAutomatically: false,
@@ -79,6 +82,7 @@ export class Settings {
   private excluded!: PathMatcher;
   private excludedFromCollecting!: PathMatcher;
   private included!: PathMatcher;
+  private shared!: PathMatcher;
 
   public constructor(saved: unknown = {}) {
     this.data = parseSettings(saved);
@@ -91,6 +95,7 @@ export class Settings {
     this.excluded = createMatcher(this.data.excludePaths);
     this.excludedFromCollecting = createMatcher(this.data.excludePathsFromAttachmentCollecting);
     this.included = createMatcher(this.data.includePaths);
+    this.shared = createMatcher(this.data.sharedAttachmentPaths);
   }
 
   public isAttachmentUnitFolder(path: string): boolean {
@@ -104,6 +109,11 @@ export class Settings {
 
   public isIgnored(path: string): boolean {
     return this.excluded.matches(path) || (!this.included.isEmpty && !this.included.matches(path));
+  }
+
+  /** Whether the attachment is in a folder for all notes, where it stays whatever happens to the notes that use it. */
+  public isShared(path: string): boolean {
+    return this.shared.matches(path);
   }
 
   /** A canvas or Markdown file, unless its extension is listed as an attachment one, as Excalidraw drawings are. */

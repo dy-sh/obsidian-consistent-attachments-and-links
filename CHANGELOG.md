@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 7.2.0
+
+### Added
+
+- `Shared attachment folders`: attachments there are never collected, moved or deleted with a note, and the report does not call them misplaced. The same setting of versions 5.1.0 to 5.7.0 is picked up
+- the report and `Fix incompatible names` find names in one folder that differ only in letter case, such as `Photo.png` and `photo.png`. Such files replace each other when the vault is copied to Windows or macOS
+- the report names files that Obsidian does not show, because their names differ from another name only in the form of Unicode characters
+- the report shows the new name that `Fix incompatible names` would give
+
 ## 7.1.1
 
 ### Fixed
