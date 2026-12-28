@@ -1,0 +1,104 @@
+import type { App } from 'obsidian';
+
+import { Notice } from 'obsidian';
+
+import type { Settings } from './settings.ts';
+
+import { sleep } from './links.ts';
+
+const PROGRESS_DELAY = 500;
+const YIELD_INTERVAL = 50;
+
+type RenameFile = App['fileManager']['renameFile'];
+
+/** What every feature needs: the app, the settings, a queue, and Obsidian's own way to move a file. */
+export class Context {
+  public readonly app: App;
+  public isUnloaded = false;
+  public settings: Settings;
+  /** Above zero while files are moved for the user, when Obsidian must update links without asking. */
+  public silentUpdateCount = 0;
+  private lastTask: Promise<unknown> = Promise.resolve();
+  private readonly renameFile: RenameFile;
+
+  public constructor(app: App, settings: Settings) {
+    this.app = app;
+    this.settings = settings;
+    this.renameFile = app.fileManager.renameFile.bind(app.fileManager);
+  }
+
+  /**
+   * Runs tasks one after another, each on an index that is up to date.
+   * Every rename goes through here too. Obsidian updates links by their remembered positions without looking at the text,
+   * so an edit of the same note in the middle of its work would garble the note.
+   */
+  public enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.lastTask.then(() => this.waitForIndex()).then(task);
+    this.lastTask = result.catch((error: unknown) => {
+      console.error('Consistent Attachments and Links:', error);
+    });
+    return result;
+  }
+
+  /** Runs a command: reports an error to the user instead of failing silently. */
+  public runCommand(task: () => Promise<void>): void {
+    this.enqueue(task).catch((error: unknown) => {
+      new Notice(`Consistent Attachments and Links: the command failed. ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
+
+  /** Moves a file the way Obsidian does, links included, without asking about them. */
+  public async move(...[file, newPath]: Parameters<RenameFile>): Promise<void> {
+    await this.withSilentUpdate(() => this.renameFile(file, newPath));
+  }
+
+  public async withSilentUpdate(action: () => Promise<void>): Promise<void> {
+    this.silentUpdateCount++;
+    try {
+      await action();
+    } finally {
+      this.silentUpdateCount--;
+    }
+  }
+
+  /** Handles items one by one with a progress notice. One failing item does not stop the others. */
+  public async forEach<T>(title: string, items: readonly T[], handle: (item: T) => Promise<void>): Promise<void> {
+    const start = Date.now();
+    let notice: Notice | null = null;
+    let failedCount = 0;
+    for (const [index, item] of items.entries()) {
+      if (this.isUnloaded) {
+        break;
+      }
+      if (Date.now() - start > PROGRESS_DELAY) {
+        const message = `${title} ${String(index + 1)} / ${String(items.length)}`;
+        notice ??= new Notice(message, 0);
+        notice.setMessage(message);
+      }
+      if (index % YIELD_INTERVAL === YIELD_INTERVAL - 1) {
+        await sleep(0);
+      }
+      try {
+        await handle(item);
+      } catch (error) {
+        failedCount++;
+        console.error('Consistent Attachments and Links:', item, error);
+      }
+    }
+    notice?.hide();
+    if (failedCount > 0) {
+      new Notice(`${title} ${String(failedCount)} failed. See the developer console for details.`);
+    }
+  }
+
+  private async waitForIndex(): Promise<void> {
+    const { metadataCache } = this.app;
+    await new Promise<void>((resolve) => {
+      if (metadataCache.onCleanCache) {
+        metadataCache.onCleanCache(resolve);
+      } else {
+        resolve();
+      }
+    });
+  }
+}

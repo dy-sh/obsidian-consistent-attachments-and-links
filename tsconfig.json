@@ -1,38 +1,23 @@
 {
-  "extends": "@tsconfig/strictest/tsconfig.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
-    "allowJs": true,
-    "allowSyntheticDefaultImports": true,
-    "forceConsistentCasingInFileNames": true,
-    "importHelpers": true,
-    "inlineSourceMap": true,
-    "inlineSources": true,
-    "lib": [
-      "DOM",
-      "DOM.Iterable",
-      "ES2022"
-    ],
-    "libReplacement": true,
-    "module": "node16",
-    "moduleResolution": "node16",
+    "erasableSyntaxOnly": true,
+    "exactOptionalPropertyTypes": true,
+    "isolatedModules": true,
+    "lib": ["DOM", "DOM.Iterable", "ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
     "noEmit": true,
-    "noImplicitAny": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "skipLibCheck": true,
-    "target": "es2022",
-    "types": [
-      "@obsidian-typings/obsidian-public-latest",
-      "@total-typescript/ts-reset",
-      "node"
-    ],
+    "strict": true,
+    "target": "ES2022",
+    "types": ["node"],
     "verbatimModuleSyntax": true
   },
-  "include": [
-    "./.markdownlint-cli2.mts",
-    "./commitlint.config.ts",
-    "./eslint.config.mts",
-    "./src/**/*.ts",
-    "./scripts/**/*.ts",
-    "./vitest.config.ts"
-  ]
+  "include": ["src", "test", "*.ts"]
 }

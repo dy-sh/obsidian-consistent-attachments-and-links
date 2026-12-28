@@ -1,9 +1,9 @@
 {
   "id": "consistent-attachments-and-links",
   "name": "Consistent Attachments and Links",
-  "version": "7.0.0",
-  "minAppVersion": "1.13.7",
-  "description": "This plugin ensures the consistency of attachments and links.",
+  "version": "7.1.0",
+  "minAppVersion": "1.6.7",
+  "description": "Keep attachments with their notes and links valid when files are moved, renamed or deleted.",
   "author": "Dmitry Savosh",
   "authorUrl": "https://github.com/dy-sh/",
   "isDesktopOnly": false

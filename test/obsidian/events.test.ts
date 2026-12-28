@@ -1,0 +1,85 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { ObsidianHarness } from '../obsidian-harness.ts';
+import { createHelpers, type Helpers } from './helpers.ts';
+
+let harness: ObsidianHarness;
+let h: Helpers;
+
+const DELETION_TIME = 2500;
+
+beforeAll(async () => {
+  harness = await ObsidianHarness.start({
+    appConfig: { alwaysUpdateLinks: true, attachmentFolderPath: './assets', newLinkFormat: 'shortest', trashOption: 'local', useMarkdownLinks: false },
+    files: {
+      '1/n.md': '![[own1.png]] ![[both1.png]] ![[canvas1.png]]',
+      '1/other.md': '![[both1.png]]',
+      '1/assets/own1.png': 'x',
+      '1/assets/both1.png': 'x',
+      '1/assets/canvas1.png': 'x',
+      '1/c.canvas': JSON.stringify({ edges: [], nodes: [{ file: '1/assets/canvas1.png', height: 1, id: '1', type: 'file', width: 1, x: 0, y: 0 }] }),
+      '2/n.md': '![[own2.png]]',
+      '2/assets/own2.png': 'x',
+      '3/n.md': '![[own3.png]]',
+      '3/assets/own3.png': 'x',
+      '4/n.md': 'x',
+      '4x/late.png': 'x',
+      '5/a.png': 'one',
+      '5/n.md': '![[5/a.png]]',
+      '6/x/same.png': 'x',
+      '6/y/n.md': '![[same.png]]'
+    },
+    pluginData: { shouldDeleteAttachmentsWithNote: true }
+  });
+  h = createHelpers(harness);
+});
+
+afterAll(async () => {
+  await harness.stop();
+});
+
+describe('events', () => {
+  it('deletes only the attachments that nothing else uses', async () => {
+    await harness.run('await app.fileManager.trashFile(app.vault.getFileByPath("1/n.md"))');
+    await h.wait(DELETION_TIME);
+    expect(await h.list('1')).toEqual(['1/assets/both1.png', '1/assets/canvas1.png', '1/c.canvas', '1/other.md']);
+    expect(await h.exists('.trash/1/assets/own1.png') || await h.exists('.trash/own1.png')).toBe(true);
+  });
+
+  it('keeps attachments when the note is only hidden from the index', async () => {
+    await harness.run('const f = app.vault.getFileByPath("2/n.md"); app.metadataCache.trigger("deleted", f, app.metadataCache.getFileCache(f));');
+    await h.wait(DELETION_TIME);
+    expect(await h.exists('2/assets/own2.png')).toBe(true);
+  });
+
+  it('keeps attachments when the note is replaced right away', async () => {
+    await harness.run('const a = app.vault.adapter; const t = await a.read("3/n.md"); await a.remove("3/n.md"); await new Promise((r) => setTimeout(r, 300)); await a.write("3/n.md", t);');
+    await h.wait(DELETION_TIME);
+    expect(await h.list('3')).toEqual(['3/assets/own3.png', '3/n.md']);
+  });
+
+  it('collects automatically after an edit, once', async () => {
+    await h.set({ shouldCollectAttachmentsAutomatically: true });
+    await harness.run('await app.vault.modify(app.vault.getFileByPath("4/n.md"), "![[4x/late.png]]")');
+    await h.wait(4000);
+    expect(await h.list('4')).toEqual(['4/assets/late.png', '4/n.md']);
+    expect(await harness.run('return app.metadataCache.resolvedLinks["4/n.md"]')).toEqual({ '4/assets/late.png': 1 });
+    await h.set({ shouldCollectAttachmentsAutomatically: false });
+  });
+
+  it('renames an attachment used by a full-path wikilink', async () => {
+    await h.move('5/a.png', '5/b c.png');
+    expect(await harness.run('return app.metadataCache.resolvedLinks["5/n.md"]')).toEqual({ '5/b c.png': 1 });
+  });
+
+  it('keeps a link by name on its file when a namesake appears closer', async () => {
+    await h.move('6/x/same.png', '6/z/same.png');
+    expect(await harness.run('return app.metadataCache.resolvedLinks["6/y/n.md"]')).toEqual({ '6/z/same.png': 1 });
+  });
+
+  it('opens its settings', async () => {
+    const count = await harness.run<number>(`app.setting.open(); await new Promise((r) => setTimeout(r, 500)); app.setting.openTabById("consistent-attachments-and-links");
+      await new Promise((r) => setTimeout(r, 300)); const n = app.setting.activeTab.containerEl.querySelectorAll('.setting-item').length; app.setting.close(); return n;`);
+    expect(count).toBeGreaterThan(18);
+  });
+});
