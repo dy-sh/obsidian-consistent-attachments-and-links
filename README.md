@@ -36,7 +36,7 @@ This happens by itself, when you move, rename or delete notes in Obsidian.
 - **Links** are updated without a question, in notes, properties and canvases. A relative link stays relative, and a wikilink stays a wikilink.
 - **A file is never replaced.** When the destination has another file with the same name, the moved one gets a new name.
 - **Deleting a note** deletes only the attachments that no other note or canvas uses. They go where Obsidian is set to put deleted files.
-- **Folders** that became empty are deleted, unless you choose to keep them.
+- **Folders** that attachments or a deleted note left empty are deleted, unless you choose to keep them.
 
 Moving files outside Obsidian, for example in Explorer or Finder, does not trigger any of this.
 

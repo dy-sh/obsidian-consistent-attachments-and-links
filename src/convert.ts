@@ -40,7 +40,7 @@ export async function convertLinks(context: Context, notes: readonly TFile[], co
           return toMarkdownLink(link, '', ref.displayText);
         }
         const target = resolveRef(app, ref, note.path);
-        return target && toMarkdownLink(link, getLinkPath(app, { isWiki: false, sourcePath: note.path, style: 'obsidian', target }), ref.displayText);
+        return target && toMarkdownLink(link, getLinkPath(app, { isWiki: false, sourcePath: note.path, style: 'obsidian', target }), target.basename);
       }
       const target = resolveRef(app, ref, note.path);
       return target && formatLinkText({ ...link, path: getLinkPath(app, { isWiki: link.isWiki, sourcePath: note.path, style: 'relative', target }) });

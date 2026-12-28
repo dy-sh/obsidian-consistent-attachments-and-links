@@ -1,6 +1,6 @@
 import type { CachedMetadata, TAbstractFile } from 'obsidian';
 
-import { TFile, TFolder } from 'obsidian';
+import { TFile } from 'obsidian';
 
 import type { Context } from './context.ts';
 
@@ -112,10 +112,8 @@ async function handleRename(context: Context, file: TAbstractFile, rename: () =>
   }
 
   await snapshot?.repair(isNote && shouldChangeNoteBacklinksDisplayText && file.basename !== oldName ? { oldName, target: file } : undefined);
-  const leftFolders = await moveOwnAttachments(context, file, oldFolder, attachments);
-  if (!(file instanceof TFolder)) {
-    await cleanUpFolders(context, [...leftFolders, oldFolder]);
-  }
+  // Only the folders that attachments have left. A folder that the user emptied by moving a note is the user's to delete.
+  await cleanUpFolders(context, await moveOwnAttachments(context, file, oldFolder, attachments));
 }
 
 interface OwnAttachment {

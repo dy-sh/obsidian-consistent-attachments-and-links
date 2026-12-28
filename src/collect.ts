@@ -55,6 +55,8 @@ export async function collectAttachments(context: Context, notes: readonly TFile
         }
         if (action === 'Copy') {
           await copyFor(context, attachment, note, folder);
+          // The last note that uses the original must be seen as its only user, and move it instead of copying.
+          await context.waitForIndex();
           movedCount++;
           continue;
         }

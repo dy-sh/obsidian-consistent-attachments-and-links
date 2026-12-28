@@ -44,6 +44,7 @@ beforeAll(async () => {
       'A/assets/ab.png': 'ab',
       'A/assets/b.png': 'b',
       'Ao.md': '[a](A/a.md) [b](A/b.md)',
+      'B/alone.md': 'x',
       '8/n.md': '![](pic.png)',
       '8/pic.png': 'x',
       '9/n.md': '![](assets/i.png)',
@@ -95,6 +96,11 @@ describe('moving notes', () => {
     await h.move('7/deep', '7new');
     expect(await h.read('7new/n.md')).toBe('![](assets/i.png) [x](../7o.md)');
     expect(await h.read('7o.md')).toBe('[n](7new/n.md)');
+  });
+
+  it('keeps the folder of a moved note that had no attachments', async () => {
+    await h.move('B/alone.md', 'Bn/alone.md');
+    expect(await h.exists('B')).toBe(true);
   });
 
   it('moves an attachment that lies next to the note', async () => {

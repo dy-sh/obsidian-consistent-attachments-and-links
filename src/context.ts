@@ -91,7 +91,8 @@ export class Context {
     }
   }
 
-  private async waitForIndex(): Promise<void> {
+  /** Waits until Obsidian has indexed every changed note. */
+  public async waitForIndex(): Promise<void> {
     const { metadataCache } = this.app;
     await new Promise<void>((resolve) => {
       if (metadataCache.onCleanCache) {

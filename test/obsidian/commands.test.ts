@@ -21,6 +21,10 @@ beforeAll(async () => {
       'shared/a/n.md': '![](../s.png)',
       'shared/b/n.md': '![](../s.png)',
       'shared/s.png': 's',
+      'trio/n.md': 'x',
+      'trio/z.png': 'z',
+      'trio/1/n.md': '![](../z.png)',
+      'trio/2/n.md': '![](../z.png)',
       'single/n.md': '![](../one/only.png)',
       'one/only.png': 'o',
       'unit/n.md': '[p](../web/page_files/x.html)',
@@ -81,6 +85,15 @@ describe('commands', () => {
     expect(await h.exists('shared/s.png')).toBe(true);
   });
 
+  it('copies for every note but the last, which gets the original', async () => {
+    await h.set({ collectAttachmentUsedByMultipleNotesMode: 'Copy' });
+    await h.open('trio/1/n.md');
+    await h.command('collect-attachments-in-current-folder', ['Collect']);
+    await h.open('trio/n.md');
+    await h.command('collect-attachments-in-current-folder', ['Collect']);
+    expect(await h.list('trio')).toEqual(['trio/1/assets/z.png', 'trio/1/n.md', 'trio/2/assets/z.png', 'trio/2/n.md', 'trio/n.md']);
+  });
+
   it('moves an attachment used by one note to its proper folder', async () => {
     await h.open('one/only.png');
     await h.command('move-attachment-to-proper-folder');
@@ -91,11 +104,11 @@ describe('commands', () => {
   it('converts links and embeds', async () => {
     await h.open('conv/n.md');
     await h.command('replace-all-wikilinks-with-markdown-links-current-note');
-    expect(await h.read('conv/n.md')).toBe('[T](conv/t.md) [conv/t > A b](conv/t.md#A%20b) ![[loose/target.png|10]] [[nowhere]] `[[conv/t]]`\n\n| a |\n|--|\n| [c](conv/t.md) |\n');
+    expect(await h.read('conv/n.md')).toBe('[T](conv/t.md) [t](conv/t.md#A%20b) ![[loose/target.png|10]] [[nowhere]] `[[conv/t]]`\n\n| a |\n|--|\n| [c](conv/t.md) |\n');
     await h.command('replace-all-wiki-embeds-with-markdown-embeds-current-note');
     await h.command('convert-all-embed-paths-to-relative-current-note');
     await h.command('convert-all-link-paths-to-relative-current-note');
-    expect(await h.read('conv/n.md')).toBe('[T](t.md) [conv/t > A b](t.md#A%20b) ![10](../loose/target.png) [[nowhere]] `[[conv/t]]`\n\n| a |\n|--|\n| [c](t.md) |\n');
+    expect(await h.read('conv/n.md')).toBe('[T](t.md) [t](t.md#A%20b) ![10](../loose/target.png) [[nowhere]] `[[conv/t]]`\n\n| a |\n|--|\n| [c](t.md) |\n');
   });
 
   it('reports what is wrong, and nothing else', async () => {

@@ -24,6 +24,8 @@ The plugin is written anew, on the API of Obsidian alone. Commands and settings 
 - `Reorganize vault` deleted folders before the attachments were collected
 - collecting attachments rewrote the links inside Excalidraw drawings
 - a link to a view of a `.base` file was reported as bad
+- `Reorganize vault` turned links in properties into Markdown links, which Obsidian does not support there
+- wikilinks to attachments, such as `[[file.pdf]]`, became Markdown links without text
 
 ### Removed
 
