@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 7.2.1
+
+### Fixed
+
+- the community directory rejected version 7.1.1 because of a comment in the source code, and 7.2.0 had the same comment. The features have not changed
+
 ## 7.2.0
 
 ### Added

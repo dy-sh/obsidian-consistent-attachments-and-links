@@ -167,7 +167,9 @@ export async function waitUntilUnused(context: Context, file: TFile): Promise<bo
 
 async function copyFile(context: Context, attachment: TFile, folder: string): Promise<TFile> {
   await ensureFolder(context, folder);
-  return await context.app.vault.copy(attachment, getFreePath(context, `${folder === '' ? '' : `${folder}/`}${attachment.name}`));
+  const { vault } = context.app;
+  // `vault.copy` is public only since Obsidian 1.8.7.
+  return await vault.createBinary(getFreePath(context, `${folder === '' ? '' : `${folder}/`}${attachment.name}`), await vault.readBinary(attachment));
 }
 
 async function copyFor(context: Context, attachment: TFile, note: TFile, folder: string): Promise<void> {

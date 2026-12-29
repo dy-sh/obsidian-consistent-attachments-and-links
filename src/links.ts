@@ -126,12 +126,12 @@ export async function editRefs(app: App, note: TFile, convert: (ref: Ref, index:
       return 0;
     }
     const newContent = applyChanges(content, cache.frontmatterPosition?.end.offset ?? 0, changes);
-    let isWritten = false;
+    // The type is explicit because TypeScript does not see the change in the callback.
+    let isWritten = false as boolean;
     await app.vault.process(note, (current) => {
       isWritten = current === content;
       return isWritten ? newContent : current;
     });
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Set in the callback above.
     if (isWritten) {
       return changes.length;
     }

@@ -31,7 +31,7 @@ export function watchRenames(context: Context): () => void {
   const originalGetConfig = vault.getConfig;
   const originalRename = vault.rename;
   const originalRunAsyncLinkUpdate = fileManager.runAsyncLinkUpdate;
-  /* eslint-enable @typescript-eslint/unbound-method */
+  /* eslint-enable @typescript-eslint/unbound-method -- The methods above are the only ones taken from their objects. */
   let isActive = true;
   let session: null | RenameSession = null;
 

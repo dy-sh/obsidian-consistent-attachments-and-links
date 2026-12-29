@@ -1,6 +1,6 @@
 {
   "name": "consistent-attachments-and-links",
-  "version": "7.2.0",
+  "version": "7.2.1",
   "private": true,
   "description": "Keeps attachments and links in an Obsidian vault consistent",
   "homepage": "https://github.com/dy-sh/obsidian-consistent-attachments-and-links#readme",
@@ -10,8 +10,8 @@
   "author": "Dmitry Savosh",
   "type": "module",
   "scripts": {
-    "build": "tsc && node build.ts",
-    "dev": "node build.ts --watch",
+    "build": "tsc && node esbuild.config.mjs",
+    "dev": "node esbuild.config.mjs --watch",
     "lint": "eslint .",
     "test": "vitest run --project unit",
     "test:obsidian": "npm run build && vitest run --project obsidian"
@@ -21,6 +21,7 @@
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
+    "eslint-plugin-obsidianmd": "^0.6.0",
     "obsidian": "^1.16.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.78.0",

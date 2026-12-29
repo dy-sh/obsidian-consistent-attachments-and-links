@@ -29,6 +29,8 @@ An Obsidian plugin. Users trust it with files that they cannot replace, so not l
 
 ## Release
 
+`npm run lint` includes the rules of the Obsidian community directory (`eslint-plugin-obsidianmd`). Update that package before a release: an error there gets the release rejected and removed from the directory. Every `eslint-disable` and `eslint-enable` comment needs a description after `--`.
+
 1. Set the version in `package.json`, `manifest.json` and `versions.json`, and describe it in `CHANGELOG.md`.
 2. Run `npm run lint`, `npm test`, `npm run test:obsidian`, and the last one again with `OBSIDIAN_BUNDLED=1`.
 3. Push a tag that is the version, without `v`. The `Release` workflow publishes the files.
