@@ -1,6 +1,6 @@
 import type { App, CachedMetadata, TFile } from 'obsidian';
 
-import { formatLinkText, type LinkText, parseLinkText } from './link-text.ts';
+import { decodePath, encodePath, formatLinkText, type LinkText, parseLinkText } from './link-text.ts';
 import { basename, dirname, join, relativePath } from './paths.ts';
 
 const CACHE_RETRY_COUNT = 50;
@@ -77,8 +77,24 @@ export function resolveRef(app: App, ref: Ref, sourcePath: string): null | TFile
 }
 
 export function resolvePath(app: App, path: string, sourcePath: string, isWiki: boolean): null | TFile {
-  // A Markdown link means its path first, as in any other editor. A wikilink means whatever Obsidian finds.
-  return (isWiki ? null : getExactTarget(app, path, sourcePath)) ?? app.metadataCache.getFirstLinkpathDest(path, sourcePath);
+  const found = app.metadataCache.getFirstLinkpathDest(path, sourcePath);
+  // A wikilink means whatever Obsidian finds. A Markdown link means the path from its note first, as in any other editor.
+  const exact = isWiki ? null : getExactTarget(app, path, sourcePath);
+  if (!exact || !found || exact === found) {
+    return exact ?? found;
+  }
+  // Unless Obsidian was set to write paths from the root of the vault, and there is a file at that path too.
+  const isFromRoot = !/^\.\.?\//.test(path) && app.vault.getConfig('newLinkFormat') !== 'relative' && isAt(found, join(path));
+  return isFromRoot ? found : exact;
+}
+
+function isAt(file: TFile, path: null | string): boolean {
+  return path !== null && (file.path === path || file.path === `${path}.md`);
+}
+
+/** Whether the written path leads to the file by itself, from the note or from the root of the vault, and not because Obsidian found the name. */
+export function isExactPath(app: App, path: string, sourcePath: string, target: TFile): boolean {
+  return getExactTarget(app, path, sourcePath) === target || isAt(target, join(path));
 }
 
 /** The file a written path leads to by itself, without Obsidian's search by name. */
@@ -104,6 +120,23 @@ export function getPathStyle(app: App, link: LinkText, sourcePath: string, targe
 }
 
 export function getLinkPath(app: App, params: { isWiki: boolean; sourcePath: string; style: PathStyle; target: TFile }): string {
+  const path = getStyledPath(app, params);
+  if (!path.includes('#')) {
+    return path;
+  }
+  // Obsidian takes what follows a `#` for a heading, even an encoded one, so a path through such a folder leads nowhere.
+  const segments = path.slice(path.lastIndexOf('#') + 1).split('/').slice(1);
+  for (let index = segments.length - 1; index >= 0; index--) {
+    // Obsidian finds a file by the end of its path.
+    const shortPath = segments.slice(index).join('/');
+    if (app.metadataCache.getFirstLinkpathDest(shortPath, params.sourcePath) === params.target) {
+      return shortPath;
+    }
+  }
+  return path;
+}
+
+function getStyledPath(app: App, params: { isWiki: boolean; sourcePath: string; style: PathStyle; target: TFile }): string {
   const { isWiki, sourcePath, style, target } = params;
   const targetPath = isWiki && target.extension === 'md' ? target.path.replace(/\.md$/i, '') : target.path;
   switch (style) {
@@ -127,7 +160,7 @@ export function getLinkPath(app: App, params: { isWiki: boolean; sourcePath: str
  * Rewrites links in one Markdown note. `convert` returns the new text of a link, or `null` to keep it.
  * Nothing is written while Obsidian's index does not match the file, because then the positions would be wrong.
  */
-export async function editRefs(app: App, note: TFile, convert: (ref: Ref, index: number, refs: readonly Ref[]) => null | string): Promise<number> {
+export async function editRefs(app: App, note: TFile, convert: (ref: Ref, index: number, refs: readonly Ref[], content: string) => null | string): Promise<number> {
   for (let attempt = 0; attempt < CACHE_RETRY_COUNT; attempt++) {
     if (app.vault.getFileByPath(note.path) !== note) {
       return 0;
@@ -140,7 +173,7 @@ export async function editRefs(app: App, note: TFile, convert: (ref: Ref, index:
       continue;
     }
 
-    const changes = refs.map((ref, index) => ({ newText: convert(ref, index, refs), ref }))
+    const changes = refs.map((ref, index) => ({ newText: convert(ref, index, refs, content), ref }))
       .filter((change): change is { newText: string; ref: Ref } => change.newText !== null && change.newText !== change.ref.original);
     if (changes.length === 0) {
       return 0;
@@ -160,15 +193,53 @@ export async function editRefs(app: App, note: TFile, convert: (ref: Ref, index:
   return 0;
 }
 
+/** Whether the link is in a table, where a `|` starts a new cell. */
+export function isInTable(app: App, ref: Ref, note: TFile, content: string): boolean {
+  const { end, start } = ref.range ?? { end: 0, start: 0 };
+  const lineEnd = content.indexOf('\n', end);
+  // Obsidian lists only the outermost blocks, so a table in a callout is known by its line.
+  const rest = content.slice(content.lastIndexOf('\n', start - 1) + 1, start) + content.slice(end, lineEnd === -1 ? content.length : lineEnd);
+  return rest.replace(/!?\[\[[^\]\n]*\]\]/g, '').includes('|')
+    || (app.metadataCache.getFileCache(note)?.sections?.some(({ position, type }) => type === 'table' && position.start.offset <= start && start < position.end.offset) ?? false);
+}
+
 export function applyChanges(content: string, frontmatterEnd: number, changes: readonly { newText: string; ref: Ref }[]): string {
-  let result = content;
-  const inText = changes.filter(({ ref }) => ref.range).sort((a, b) => (b.ref.range?.start ?? 0) - (a.ref.range?.start ?? 0));
-  for (const { newText, ref } of inText) {
-    if (ref.range) {
-      result = result.slice(0, ref.range.start) + newText + result.slice(ref.range.end);
-    }
-  }
+  const inText = changes.flatMap(({ newText, ref: { original, range } }) => range ? [{ ...range, newText, original }] : []);
+  const result = applyTextChanges(content, 0, inText);
   return replaceInFrontmatter(result.slice(0, frontmatterEnd), changes.filter(({ ref }) => !ref.range)) + result.slice(frontmatterEnd);
+}
+
+interface TextChange {
+  readonly end: number;
+  readonly newText: string;
+  readonly original: string;
+  readonly start: number;
+}
+
+/** Links can contain links: `[![](small.png)](big.png)`. The inner ones are then changed inside the new text of the outer one. */
+function applyTextChanges(text: string, offset: number, changes: readonly TextChange[]): string {
+  const sorted = [...changes].sort((a, b) => a.start - b.start || b.end - a.end);
+  let result = '';
+  let position = 0;
+  let index = 0;
+  while (index < sorted.length) {
+    const change = sorted[index];
+    if (!change) {
+      break;
+    }
+    const inner: TextChange[] = [];
+    for (index++; (sorted[index]?.start ?? Infinity) < change.end; index++) {
+      const other = sorted[index];
+      const start = (other?.start ?? 0) - change.start;
+      // Only where the new text still has the inner link in the same place.
+      if (other && change.newText.startsWith(other.original, start)) {
+        inner.push(other);
+      }
+    }
+    result += text.slice(position, change.start - offset) + applyTextChanges(change.newText, change.start, inner);
+    position = change.end - offset;
+  }
+  return result + text.slice(position);
 }
 
 /** Replaces all links in one pass, so that a new link is not taken for another old one, and keeps quoted text valid. */
@@ -201,65 +272,224 @@ function isCurrent(content: string, cache: CachedMetadata, refs: readonly Ref[])
     && (cache.sections?.at(-1)?.position.end.offset ?? 0) <= content.length;
 }
 
+/** Obsidian may have written the new name already, and a `#` in the path hides the rest of it. */
+function isSameLink(link: LinkText, { name, target }: ExpectedLink): boolean {
+  const names = [name, getLinkName(target.path)];
+  return names.includes(getLinkName(link.path)) || names.includes(getLinkName(decodePath(link.path + link.subpath)));
+}
+
 interface ExpectedLink {
+  readonly hadPercent: boolean;
   /** Whether the path is the shortest relative one. Then it must be so after the move too, not merely lead to the file. */
   readonly isExact: boolean;
+  /** The name in the link, to notice when the user swaps links meanwhile. */
+  readonly name: string;
   readonly style: PathStyle;
+  readonly subpath: string;
+  readonly target: TFile;
+}
+
+/**
+ * A note that Obsidian garbles when it updates the links: one with a link inside a link, `[![](small.png)](big.png)`, or
+ * with a link to a path with `%`, which Obsidian does not encode.
+ */
+export interface FragileNote {
+  readonly content: string;
+  readonly expected: readonly (ExpectedLink | null)[];
+  /** The new path has a `%`, so every link to the moved files is at risk. */
+  readonly isEveryLinkFragile: boolean;
+  readonly refs: readonly Ref[];
+}
+
+interface SnapshotOptions {
+  /** The snapshots taken before other files of the same move. A link that they cover may seem to lead to a namesake by now. */
+  readonly earlier?: readonly LinkSnapshot[];
+  /** Where the files will go, when it is known. */
+  readonly newPaths?: readonly string[];
+  /** Also finds the links that Obsidian itself cannot follow, such as those to a file with `#` in its name. */
+  readonly isThorough?: boolean;
+  /** The notes of this kind that other snapshots of the same move have remembered. Only the first one saw the note before any file moved. */
+  readonly fragileNotes?: Map<TFile, FragileNote>;
+}
+
+/** Set when display text that repeats the old name of the target must follow the new name. */
+interface RenamedNote {
+  readonly oldName: string;
   readonly target: TFile;
 }
 
 /** Remembers where links lead before files move, and repairs the links that lead elsewhere afterwards. */
 export class LinkSnapshot {
   private readonly app: App;
+  private readonly fragileNotes = new Map<TFile, FragileNote>();
   private readonly notes = new Map<TFile, (ExpectedLink | null)[]>();
 
-  /**
-   * Covers the links to the given files and the links inside them.
-   * @param isThorough - Also finds the links that Obsidian itself cannot follow, such as those to a file with `#` in its name.
-   */
-  public constructor(app: App, files: Iterable<TFile>, isThorough = false) {
+  private constructor(app: App) {
     this.app = app;
+  }
+
+  /** Covers the links to the given files and the links inside them. */
+  public static async create(app: App, files: Iterable<TFile>, options: SnapshotOptions = {}): Promise<LinkSnapshot> {
+    const { earlier = [], fragileNotes = new Map<TFile, FragileNote>(), isThorough = false, newPaths = [] } = options;
+    const isEveryLinkFragile = newPaths.some((path) => path.includes('%'));
+    const result = new LinkSnapshot(app);
     const paths = new Set([...files].map((file) => file.path));
     const names = new Set([...paths].map(getLinkName));
-    for (const source of app.vault.getMarkdownFiles()) {
+    /** What the links of the note mean now. `null` when the note has nothing to do with the files. */
+    const describe = (source: TFile): null | { expected: (ExpectedLink | null)[]; isFragile: boolean; isIndexed: boolean; refs: readonly Ref[] } => {
+      const cache = app.metadataCache.getFileCache(source);
       const isMoving = paths.has(source.path);
       const targets = Object.keys(app.metadataCache.resolvedLinks[source.path] ?? {});
       // The names are compared too, because Obsidian may take a Markdown link for one to another file, or not follow it.
-      const isNamed = (): boolean => [...getLinkNames(app.metadataCache.getFileCache(source))].some((name) => names.has(name));
+      const isNamed = (): boolean => [...getLinkNames(cache)].some((name) => names.has(name));
       if (!isThorough && !isMoving && !targets.some((target) => paths.has(target)) && !isNamed()) {
-        continue;
+        return null;
       }
-      const expected = getRefs(app.metadataCache.getFileCache(source)).map((ref) => {
+      const refs = getRefs(cache);
+      const targetFiles = refs.map((ref) => resolveRef(app, ref, source.path));
+      const isFragile = isEveryLinkFragile || targetFiles.some((target) => target?.path.includes('%')) || refs.some((ref, index) => isInside(refs[index + 1], ref));
+      const expected = refs.map((ref, index) => {
         const link = parseLinkText(ref.original);
-        const target = link && resolveRef(app, ref, source.path);
-        if (!link || !target || (!isMoving && !paths.has(target.path))) {
+        const target = targetFiles[index];
+        const isCovered = earlier.some(({ notes }) => {
+          const known = notes.get(source);
+          const wanted = known?.length === refs.length ? known[index] : null;
+          return wanted && wanted.target !== target;
+        });
+        if (!link || !target || isCovered || (!isMoving && !isFragile && !paths.has(target.path))) {
           return null;
         }
         const style = getPathStyle(app, link, source.path, target);
         const isExact = style === 'relative' && link.path === getLinkPath(app, { isWiki: link.isWiki, sourcePath: source.path, style, target });
-        return { isExact, style, target };
+        return { hadPercent: target.path.includes('%'), isExact, name: getLinkName(link.path), style, subpath: link.subpath, target };
       });
-      this.notes.set(source, expected);
+      return { expected, isFragile, isIndexed: cache !== null, refs };
+    };
+
+    const unsure: TFile[] = [];
+    for (const source of app.vault.getMarkdownFiles()) {
+      const note = describe(source);
+      if (note) {
+        result.notes.set(source, note.expected);
+        if (!note.isIndexed || (note.isFragile && !fragileNotes.has(source))) {
+          unsure.push(source);
+        }
+      }
+    }
+    // A note that was written a moment ago has no index, or an old one.
+    const deadline = Date.now() + CACHE_RETRY_COUNT * CACHE_RETRY_DELAY;
+    for (const source of unsure) {
+      for (;;) {
+        const content = await app.vault.read(source);
+        const note = describe(source);
+        if (note?.isIndexed && note.refs.every(({ original, range }) => !range || content.slice(range.start, range.end) === original)) {
+          const { expected, isFragile, refs } = note;
+          result.notes.set(source, expected);
+          if (isFragile && !fragileNotes.has(source)) {
+            const fragileNote = { content, expected, isEveryLinkFragile, refs };
+            fragileNotes.set(source, fragileNote);
+            result.fragileNotes.set(source, fragileNote);
+          }
+          break;
+        }
+        if (Date.now() > deadline) {
+          break;
+        }
+        await sleep(CACHE_RETRY_DELAY);
+      }
+    }
+    return result;
+  }
+
+  public async repair(renamed?: RenamedNote): Promise<void> {
+    for (const [source, note] of this.fragileNotes) {
+      await this.repairFragile(source, note, renamed);
+    }
+    for (const [source, expected] of this.notes) {
+      await editRefs(this.app, source, (ref, index, refs) => {
+        const wanted = expected[index];
+        // A different number of links means that the note was edited meanwhile, so the positions no longer pair up.
+        return wanted && refs.length === expected.length ? this.getNewText(source, ref, wanted, renamed) : null;
+      });
     }
   }
 
-  /** @param renamed - Set when display text that repeats the old name of the target must follow the new name. */
-  public async repair(renamed?: { oldName: string; target: TFile }): Promise<void> {
-    for (const [source, expected] of this.notes) {
-      await editRefs(this.app, source, (ref, index, refs) => {
-        const link = parseLinkText(ref.original);
-        const wanted = expected[index];
-        // A different number of links means that the note was edited meanwhile, so the positions no longer pair up.
-        if (!link || !wanted || refs.length !== expected.length || !wanted.target.parent) {
-          return null;
-        }
-        const text = renamed?.target === wanted.target && link.text === renamed.oldName ? renamed.target.basename : link.text;
-        const isValid = wanted.style === 'relative' || wanted.style === 'root'
-          ? getExactTarget(this.app, link.path, source.path) === wanted.target
-          : resolvePath(this.app, link.path, source.path, link.isWiki) === wanted.target;
-        const path = isValid && !wanted.isExact ? link.path : getLinkPath(this.app, { isWiki: link.isWiki, sourcePath: source.path, style: wanted.style, target: wanted.target });
-        return path === link.path && text === link.text ? null : formatLinkText({ ...link, path, text });
-      });
+  private getNewText(source: TFile, ref: Ref, wanted: ExpectedLink, renamed?: RenamedNote): null | string {
+    const link = parseLinkText(ref.original);
+    if (!link || !wanted.target.parent || !isSameLink(link, wanted)) {
+      return null;
+    }
+    const text = renamed?.target === wanted.target && link.text === renamed.oldName ? renamed.target.basename : link.text;
+    const isValid = wanted.style === 'relative' || wanted.style === 'root'
+      ? getExactTarget(this.app, link.path, source.path) === wanted.target
+      : resolvePath(this.app, link.path, source.path, link.isWiki) === wanted.target;
+    const { subpath } = wanted;
+    const isKept = isValid && (!wanted.isExact || link.path.includes('#'));
+    const path = isKept ? link.path : getLinkPath(this.app, { isWiki: link.isWiki, sourcePath: source.path, style: wanted.style, target: wanted.target });
+    return path === link.path && subpath === link.subpath && text === link.text ? null : formatLinkText({ ...link, path, subpath, text });
+  }
+
+  /**
+   * Obsidian replaces a link and the one inside it by their old positions, which mixes them up. And `%%`, which comes from
+   * `50% off.png`, starts a comment. So the lines with such links are written again from the text that the note had before.
+   */
+  private async repairFragile(source: TFile, { content, expected, isEveryLinkFragile, refs }: FragileNote, renamed?: RenamedNote): Promise<void> {
+    // A link to a file that was deleted meanwhile leads to its twin now, which the old text does not know.
+    if (this.app.vault.getFileByPath(source.path) !== source || expected.some((wanted) => wanted && !wanted.target.parent)) {
+      return;
+    }
+    const oldLines = content.split('\n');
+    const fragileLines = new Map<number, { isSame: (line: string) => boolean; newLine: string }>();
+    let start = 0;
+    for (const [index, line] of oldLines.entries()) {
+      const end = start + line.length;
+      const inLine = refs.flatMap((ref, refIndex) => ref.range && ref.range.start >= start && ref.range.end <= end ? [{ ref, wanted: expected[refIndex] }] : []);
+      if (inLine.some(({ ref, wanted }, position) => (wanted && (isEveryLinkFragile || wanted.target.path.includes('%') || wanted.hadPercent)) || isInside(inLine[position + 1]?.ref, ref))) {
+        const changes = inLine.flatMap(({ ref, wanted }) => {
+          const newText = wanted ? this.getNewText(source, ref, wanted, renamed) : null;
+          return newText !== null && ref.range ? [{ ...ref.range, newText, original: ref.original }] : [];
+        });
+        const newLine = applyTextChanges(line, start, changes);
+        const paths = inLine.flatMap(({ wanted }) => wanted ? [wanted.target.path, encodePath(wanted.target.path)] : []);
+        fragileLines.set(index, { isSame: (current) => hasOnlyKnownWords(current, [line, newLine, ...paths]), newLine });
+      }
+      start = end + 1;
+    }
+    const lineNumbers = new Set(refs.map((ref) => ref.line - 1));
+    const update = (current: string): string => {
+      const lines = current.split('\n');
+      // Obsidian changes only the lines with links. Anything else is an edit of the user, and then the note is left alone.
+      const isEdited = lines.length !== oldLines.length || oldLines.some((line, index) => !lineNumbers.has(index) && !isFrontmatterLine(index) && line !== lines[index]);
+      return isEdited ? current : lines.map((line, index) => {
+        const fragileLine = fragileLines.get(index);
+        return fragileLine?.isSame(line) ? fragileLine.newLine : line;
+      }).join('\n');
+    };
+    const frontmatterEnd = oldLines[0]?.trimEnd() === '---' ? oldLines.findIndex((line, index) => index > 0 && line.trimEnd() === '---') : -1;
+    const isFrontmatterLine = (index: number): boolean => index <= frontmatterEnd;
+    const current = await this.app.vault.read(source);
+    if (update(current) !== current) {
+      await this.app.vault.process(source, update);
+    }
+    // The next step may move more files, and must see these links rather than the garbled ones.
+    for (let attempt = 0; attempt < CACHE_RETRY_COUNT; attempt++) {
+      const known = getRefs(this.app.metadataCache.getFileCache(source));
+      const written = await this.app.vault.read(source);
+      if (known.length === refs.length && known.every(({ original, range }) => !range || written.slice(range.start, range.end) === original)) {
+        return;
+      }
+      await sleep(CACHE_RETRY_DELAY);
     }
   }
+}
+
+/** Whether every word of the line comes from the known texts. A word that does not was typed by the user meanwhile, and must not get lost. */
+function hasOnlyKnownWords(line: string, knownTexts: readonly string[]): boolean {
+  const known = knownTexts.join('\n');
+  // Obsidian cuts words where it replaces a link by an old position, so a part of a word is known too.
+  return (line.match(/[\p{L}\p{N}]+/gu) ?? []).every((word) => known.includes(word));
+}
+
+function isInside(inner: Ref | undefined, outer: Ref): boolean {
+  return Boolean(inner?.range && outer.range && inner.range.start >= outer.range.start && inner.range.end <= outer.range.end);
 }

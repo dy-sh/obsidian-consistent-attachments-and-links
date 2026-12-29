@@ -2,7 +2,8 @@ import { MarkdownView, Notice, parseYaml, resolveSubpath, type TFile } from 'obs
 
 import type { Context } from './context.ts';
 
-import { ensureFolder, getAttachmentFolder, getLinkedAttachments, getReportPath } from './attachments.ts';
+import { ensureFolder, getLinkedAttachments, getReportPath, REPORT_START } from './attachments.ts';
+import { getDestination } from './collect.ts';
 import { formatLinkText, type LinkText, parseLinkText } from './link-text.ts';
 import { getExactTarget, getRefs, type Ref, resolveRef } from './links.ts';
 import { findHiddenTwins, findIncompatible } from './names.ts';
@@ -59,6 +60,12 @@ export async function checkConsistency(context: Context): Promise<void> {
   }
 
   const reportPath = getReportPath(settings.data.consistencyReportFile);
+  const oldReport = app.vault.getFileByPath(reportPath);
+  const oldText = oldReport ? await app.vault.read(oldReport) : '';
+  if (oldText.trim() !== '' && !oldText.trimStart().startsWith(`# ${REPORT_START}`)) {
+    new Notice(`${reportPath} is not a consistency report, so it was not replaced. Choose another path for the report in the settings.`);
+    return;
+  }
   const badLinks = new ReportSection('Bad links');
   const badEmbeds = new ReportSection('Bad embeds');
   const wikiLinks = new ReportSection('Wiki links');
@@ -87,9 +94,9 @@ export async function checkConsistency(context: Context): Promise<void> {
       }
     }
     for (const attachment of await getLinkedAttachments(context, note)) {
-      const folder = await getAttachmentFolder(context, note.path, attachment.name);
-      if (dirname(attachment.path) !== folder && !settings.isExcludedFromCollecting(attachment.path) && !settings.isShared(attachment.path)) {
-        misplaced.add(note.path, `${toCode(attachment.path)} belongs in ${toCode(folder === '' ? '/' : folder)}`);
+      const destination = await getDestination(context, note, attachment);
+      if (destination && !destination.isMentioned) {
+        misplaced.add(note.path, `${toCode(destination.item.path)} belongs in ${toCode(destination.folder === '' ? '/' : destination.folder)}`);
       }
     }
   });

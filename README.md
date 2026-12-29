@@ -34,7 +34,8 @@ This happens by itself, when you move, rename or delete notes in Obsidian.
 
 - **Moving a note** moves the attachments that only this note uses and that are in its folder or in its attachment folder. An attachment that another note, a canvas or a base uses stays where it is, and the link to it is updated.
 - **Links** are updated without a question, in notes, properties and canvases. A relative link stays relative, and a wikilink stays a wikilink.
-- **HTML, bases, code blocks and plain properties**: the plugin does not change paths in HTML, such as `<img src="image.png">`, in bases, in code blocks, or in properties without a link, such as `cover: image.png`. An attachment that they name is not collected, and it does not move with another note.
+- **HTML, bases and plain properties**: paths in `<img src="image.png">`, `cover: image.png` and `file.inFolder("Folder")` are updated when you rename or move the file. The plugin itself leaves such files in place when it collects attachments or moves them with a note.
+- **Code blocks**, `srcset`, styles and references such as `[id]: image.png`: the plugin does not change paths there, so it leaves the files in place too. If you move such a file yourself, correct the path.
 - **A file is never replaced.** When the destination has another file with the same name, the moved one gets a new name.
 - **Deleting a note** deletes only the attachments that no other note, canvas or base uses. They go where Obsidian is set to put deleted files.
 - **Folders** that attachments or a deleted note left empty are deleted, unless you choose to keep them.
@@ -52,12 +53,13 @@ Moving files outside Obsidian, for example in Explorer or Finder, does not trigg
 | `Move attachment to proper folder` | Does the same for the attachment that is open |
 | `Replace all wikilinks with Markdown links` | `[[note]]` becomes `[note](note.md)` |
 | `Replace all wiki embeds with Markdown embeds` | `![[image.png]]` becomes `![](image.png)` |
+| `Replace all Markdown links with wikilinks`, `Replace all Markdown embeds with wiki embeds` | The way back. Links that a wikilink cannot express, such as those with a title, stay |
 | `Convert all link paths to relative`, `Convert all embed paths to relative` | Paths are written from the folder of the note |
 | `Delete unused attachments` | Lists the attachments that nothing uses, and deletes those that you select |
 | `Delete empty folders` | Deletes empty folders. Never looks into hidden ones, such as `.git` |
 | `Reorganize vault` | All of the conversions, then collecting, then deleting empty folders |
 
-The four commands that convert links also exist for the current note only. The commands for attachments are in the context menu of files and folders too.
+The commands that convert links also exist for the current note only. For the whole vault they ask first. The commands for attachments are in the context menu of files and folders too.
 
 ![Fixing broken links](images/fix-broken-links.png)
 

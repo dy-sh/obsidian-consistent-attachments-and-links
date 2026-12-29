@@ -50,9 +50,18 @@ describe('names of files outside links', () => {
     '- ```js\n  x\n  ```\n\n```leaflet\nimage: i.png\n```',
     '````md\n```\ncode\n```\ni.png\n````',
     '```ad-note\n![](<i.png>)\n```',
-    '```map\nurl:i.png\n```'
+    '```map\nurl:i.png\n```',
+    '![x][id]\n\n[id]: i.png',
+    '[id]: <i.png> "title"',
+    '<!-- ![](i.png) -->'
   ])('finds the file in %j', (content) => {
     expect(find(content, 'i.png')).toContain('i.png');
+  });
+
+  it('does not trust links in properties that Obsidian could not read', () => {
+    const content = '---\ntitle: a: b\ncover: "[[i.png]]"\n---\n';
+    expect(findMentionedPaths(getMentionText(content, false, new Set()), 'i.png')).toEqual(['i.png']);
+    expect(findMentionedPaths(getMentionText(content, false, new Set(['[[i.png]]'])), 'i.png')).toEqual([]);
   });
 
   it('finds every candidate of srcset', () => {

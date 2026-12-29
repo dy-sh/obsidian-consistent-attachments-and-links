@@ -2,22 +2,42 @@ import type { App, TAbstractFile, TFile } from 'obsidian';
 
 import { Notice } from 'obsidian';
 
-import type { CanvasContent } from './attachments.ts';
+import type { CanvasContent, NoteMentions } from './attachments.ts';
 
 import type { Settings } from './settings.ts';
 
 import { sleep } from './links.ts';
 
+const BUSY_RETRY_COUNT = 15;
+const BUSY_RETRY_DELAY = 200;
 const PROGRESS_DELAY = 500;
 const YIELD_INTERVAL = 50;
+
+/** Windows refuses to move a file while another program, such as an antivirus or a sync client, reads it. */
+async function retryWhileBusy(action: () => Promise<unknown>): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await action();
+      return;
+    } catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : null;
+      if (attempt >= BUSY_RETRY_COUNT || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES')) {
+        throw error;
+      }
+      await sleep(BUSY_RETRY_DELAY);
+    }
+  }
+}
 
 /** What every feature needs: the app, the settings, a queue, and Obsidian's own way to move a file. */
 export class Context {
   public readonly app: App;
   /** Attachments that automatic collecting has put in place, with the note they were collected for. */
   public readonly collectedAutomatically = new WeakMap<TFile, TFile>();
-  /** The parts of notes that may name files without links, with the time and size of the note they were read from. */
-  public readonly mentionTexts = new WeakMap<TFile, { readonly mtime: number; readonly size: number; readonly text: string }>();
+  /** The names of files that were deleted since the start. A link to one of them may now lead to a namesake. */
+  public readonly deletedNames = new Set<string>();
+  /** The parts of notes that may name files without links. */
+  public readonly mentions = new WeakMap<TFile, NoteMentions>();
   /** Canvases that were read, by the time and size of the file. */
   public readonly canvases = new WeakMap<TFile, { readonly content: CanvasContent; readonly mtime: number; readonly size: number }>();
   public isAskingAboutDeletions = false;
@@ -61,7 +81,12 @@ export class Context {
 
   /** Moves a file the way Obsidian does, links included, without asking about them. */
   public async move(file: TAbstractFile, newPath: string): Promise<void> {
-    await this.withSilentUpdate(() => this.runAsyncLinkUpdate(() => this.rename(file, newPath)));
+    await this.withSilentUpdate(() => this.runAsyncLinkUpdate(() => retryWhileBusy(() => this.rename(file, newPath))));
+  }
+
+  /** Deletes a file or a folder the way the user has set in Obsidian. */
+  public async trash(file: TAbstractFile): Promise<void> {
+    await retryWhileBusy(() => this.app.fileManager.trashFile(file));
   }
 
   public async withSilentUpdate(action: () => Promise<void>): Promise<void> {

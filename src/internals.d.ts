@@ -3,6 +3,7 @@ import 'obsidian';
 
 declare module 'obsidian' {
   interface App {
+    readonly internalPlugins?: { getEnabledPluginById(id: string): unknown };
     readonly plugins: { readonly enabledPlugins: Set<string> };
     readonly setting: { open(): void; openTabById(id: string): void };
   }

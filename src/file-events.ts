@@ -1,15 +1,17 @@
-import type { CachedMetadata, TAbstractFile } from 'obsidian';
+import type { CachedMetadata, TAbstractFile, TFolder } from 'obsidian';
 
-import { TFile } from 'obsidian';
+import { Notice, TFile } from 'obsidian';
 
 import type { Context } from './context.ts';
 
-import { getAttachmentFolder, getLinkedAttachments, getSourcePaths, hasSameContent, isUnused, moveAll, retarget } from './attachments.ts';
+import { getAttachmentFolder, getItem, getItemSourcePaths, getLinkedAttachments, hasFixedMention, hasSameContent, isUnused, moveAll, retarget } from './attachments.ts';
 import { waitUntilUnused } from './collect.ts';
 import { cleanUpFolders } from './folders.ts';
-import { getRefs, LinkSnapshot, resolveRef, sleep } from './links.ts';
+import { parseLinkText } from './link-text.ts';
+import { getExactTarget, getRefs, isExactPath, LinkSnapshot, type FragileNote, resolveRef, sleep } from './links.ts';
 import { chooseItems } from './modals.ts';
 import { dirname, isInFolder } from './paths.ts';
+import { PlainPathSnapshot } from './plain-path-snapshot.ts';
 
 const RENAME_HANDLER_PLUGIN_ID = 'advanced-rename-and-delete-handler';
 /** A note that comes back within this time was replaced, by a sync or a `git` checkout for example, and not deleted. */
@@ -67,7 +69,7 @@ export function watchRenames(context: Context): () => void {
   const rename: typeof originalRename = async function renameWithAttachments(file, newPath) {
     const run = (): Promise<void> => originalRename.call(vault, file, newPath);
     if (session && isJoining()) {
-      await session.rename(file, run);
+      await session.rename(file, newPath, run);
     } else if (!isActive || isHandledElsewhere(context) || context.settings.isIgnored(file.path)) {
       await run();
     } else if (context.settings.data.shouldUpdateLinks) {
@@ -76,7 +78,7 @@ export function watchRenames(context: Context): () => void {
       // Obsidian does not touch links here, and would ask about them if it were made to.
       await context.enqueue(async () => {
         const current = new RenameSession(context);
-        await current.rename(file, run);
+        await current.rename(file, newPath, run);
         await current.finish();
       });
     }
@@ -111,16 +113,33 @@ export async function handleDeletion(context: Context, note: TFile, cache: Cache
   if (isHandledElsewhere(context) || settings.isIgnored(path) || !settings.isNote(path)) {
     return;
   }
-  // A base is written by the user, like a note, so it does not go with the note that shows it.
-  const attachments = settings.data.shouldDeleteAttachmentsWithNote
-    ? [...new Set(getRefs(cache).map((ref) => resolveRef(app, ref, path)))].filter((file): file is TFile => file !== null && !settings.isNote(file.path) && file.extension !== 'base')
-    : [];
+  /** Whether the link is a path that leads to the file from the note, from the root of the vault, or not at all. */
+  const linked = new Map<TFile, { isFromNote: boolean; isFromRoot: boolean }>();
+  if (settings.data.shouldDeleteAttachmentsWithNote) {
+    for (const ref of getRefs(cache)) {
+      const file = resolveRef(app, ref, path);
+      // A base is written by the user, like a note, so it does not go with the note that shows it.
+      if (file && !settings.isNote(file.path) && file.extension !== 'base') {
+        const known = linked.get(file);
+        const linkPath = parseLinkText(ref.original)?.path ?? ref.link;
+        const isFromNote = getExactTarget(app, linkPath, path) === file;
+        linked.set(file, { isFromNote: isFromNote || known?.isFromNote === true, isFromRoot: known?.isFromRoot === true || isExactPath(app, linkPath, path, file) });
+      }
+    }
+  }
   await sleep(DELETION_CHECK_DELAY);
   const undecided = await context.enqueue(async () => {
     if (await app.vault.adapter.exists(path)) {
       return [];
     }
     await cleanUpFolders(context, [dirname(path)]);
+    const attachments: TFile[] = [];
+    for (const [file, { isFromNote, isFromRoot }] of linked) {
+      // When the attachment was deleted before the note, Obsidian finds a namesake in another folder, which was never the note's.
+      if (isFromNote || (!context.deletedNames.has(file.name.toLowerCase()) && (isFromRoot || await isInPlace(context, path, file)))) {
+        attachments.push(file);
+      }
+    }
     if (!settings.data.shouldAskBeforeDeletingAttachments) {
       await deleteUnused(context, attachments, path);
       return [];
@@ -136,6 +155,12 @@ export async function handleDeletion(context: Context, note: TFile, cache: Cache
   if (undecided.length > 0) {
     await askAboutDeletions(context, undecided);
   }
+}
+
+/** Whether the attachment is where attachments of the note are, so that it is not a file that only has the name. */
+async function isInPlace(context: Context, notePath: string, file: TFile): Promise<boolean> {
+  const folders = [dirname(notePath), await getAttachmentFolder(context, notePath, file.name)];
+  return folders.some((folder) => folder === '' ? dirname(file.path) === '' : isInFolder(file.path, folder));
 }
 
 /** Asks once about the attachments of all the notes that were deleted at about the same time. Not in the queue, which must not wait for the user. */
@@ -177,7 +202,7 @@ async function deleteUnused(context: Context, attachments: readonly TFile[], del
   for (const attachment of attachments) {
     if (await isUnused(context, attachment, deletedPath)) {
       folders.push(dirname(attachment.path));
-      await context.app.fileManager.trashFile(attachment);
+      await context.trash(attachment);
     }
   }
   await cleanUpFolders(context, folders);
@@ -186,7 +211,10 @@ async function deleteUnused(context: Context, attachments: readonly TFile[], del
 /** Files that are renamed together. Their links and attachments are handled when all of them have moved. */
 class RenameSession {
   private readonly context: Context;
+  private isClosed = false;
   private isSilent = false;
+  private readonly fragileNotes = new Map<TFile, FragileNote>();
+  private readonly pending = new Set<Promise<void>>();
   private readonly renames: Rename[] = [];
 
   public constructor(context: Context) {
@@ -195,6 +223,7 @@ class RenameSession {
 
   /** Lets Obsidian ask about links again. */
   public allowQuestions(): void {
+    this.isClosed = true;
     if (this.isSilent) {
       this.isSilent = false;
       this.context.silentUpdateCount--;
@@ -202,20 +231,47 @@ class RenameSession {
   }
 
   public async finish(): Promise<void> {
+    // Another plugin may not have waited for its rename.
+    await Promise.allSettled(this.pending);
     const { shouldChangeNoteBacklinksDisplayText } = this.context.settings.data;
     for (const { file, isNote, oldName, snapshot } of this.renames) {
       const isRenamed = isNote && file instanceof TFile && file.basename !== oldName;
-      await snapshot?.repair(isRenamed && shouldChangeNoteBacklinksDisplayText ? { oldName, target: file } : undefined);
+      await this.attempt(async () => {
+        await snapshot?.repair(isRenamed && shouldChangeNoteBacklinksDisplayText ? { oldName, target: file } : undefined);
+      });
     }
     for (const { attachments, attachmentSnapshot, file, oldFolder } of this.renames) {
-      // Only the folders that attachments have left. A folder that the user emptied by moving a note is the user's to delete.
-      const leftFolders = await moveOwnAttachments(this.context, file, oldFolder, attachments);
-      await attachmentSnapshot?.repair();
-      await cleanUpFolders(this.context, leftFolders);
+      await this.attempt(async () => {
+        try {
+          // Only the folders that attachments have left. A folder that the user emptied by moving a note is the user's to delete.
+          await cleanUpFolders(this.context, await moveOwnAttachments(this.context, file, oldFolder, attachments));
+        } finally {
+          await attachmentSnapshot?.repair();
+        }
+      });
+    }
+    for (const { plainPaths } of this.renames) {
+      await this.attempt(() => plainPaths.repair());
     }
   }
 
-  public async rename(file: TAbstractFile, run: () => Promise<void>): Promise<void> {
+  public async rename(file: TAbstractFile, newPath: string, run: () => Promise<void>): Promise<void> {
+    const task = this.renameNow(file, newPath, run);
+    this.pending.add(task);
+    await task;
+  }
+
+  /** A failure with one note must not leave the others half done. */
+  private async attempt(action: () => Promise<void>): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      console.error('Consistent Attachments and Links:', error);
+      new Notice(`Consistent Attachments and Links: a move was not completed. ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private async renameNow(file: TAbstractFile, newPath: string, run: () => Promise<void>): Promise<void> {
     const { app, settings } = this.context;
     const oldPath = file.path;
     if (settings.isIgnored(oldPath)) {
@@ -226,17 +282,22 @@ class RenameSession {
     const isNote = file instanceof TFile && settings.isNote(oldPath);
     const files = file instanceof TFile ? [file] : app.vault.getFiles().filter((other) => isInFolder(other.path, oldPath));
     const attachments = isNote && shouldMoveAttachmentsWithNote ? await getOwnAttachments(this.context, file) : [];
+    const { fragileNotes } = this;
+    const earlier = this.renames.flatMap(({ attachmentSnapshot, snapshot }) => [attachmentSnapshot, snapshot]).filter((known) => known !== null);
+    const ownFiles = attachments.flatMap((attachment) => attachment.files);
+    const snapshot = shouldUpdateLinks ? await LinkSnapshot.create(app, files, { earlier, fragileNotes, newPaths: [newPath] }) : null;
     const rename: Rename = {
       attachments,
       // The links to the attachments must stay right even when the user does not want other links updated.
-      attachmentSnapshot: attachments.length > 0 ? new LinkSnapshot(app, attachments.map((attachment) => attachment.file)) : null,
+      attachmentSnapshot: attachments.length > 0 ? await LinkSnapshot.create(app, ownFiles, { earlier, fragileNotes, newPaths: [newPath] }) : null,
       file,
       isNote,
       oldFolder: dirname(oldPath),
       oldName: file instanceof TFile ? file.basename : '',
-      snapshot: shouldUpdateLinks ? new LinkSnapshot(app, files) : null
+      plainPaths: await PlainPathSnapshot.create(this.context, shouldUpdateLinks ? [file, ...ownFiles] : ownFiles, this.renames.map(({ plainPaths }) => plainPaths)),
+      snapshot
     };
-    if (shouldUpdateLinks && !this.isSilent) {
+    if (shouldUpdateLinks && !this.isSilent && !this.isClosed) {
       this.isSilent = true;
       this.context.silentUpdateCount++;
     }
@@ -252,11 +313,14 @@ interface Rename {
   readonly isNote: boolean;
   readonly oldFolder: string;
   readonly oldName: string;
+  readonly plainPaths: PlainPathSnapshot;
   readonly snapshot: LinkSnapshot | null;
 }
 
 interface OwnAttachment {
-  readonly file: TFile;
+  /** The file itself, or the folder that counts as one attachment. */
+  readonly file: TFile | TFolder;
+  readonly files: readonly TFile[];
   readonly oldPath: string;
   /** Where the file is inside the attachment folder or the folder of the note. */
   readonly relativePath: string;
@@ -268,15 +332,23 @@ async function getOwnAttachments(context: Context, note: TFile): Promise<OwnAtta
   const { settings } = context;
   const noteFolder = dirname(note.path);
   const result: OwnAttachment[] = [];
-  for (const file of await getLinkedAttachments(context, note)) {
-    if (settings.isIgnored(file.path) || settings.isShared(file.path) || (await getSourcePaths(context, file)).some((source) => source !== note.path)) {
+  const seen = new Set<TAbstractFile>();
+  for (const attachment of await getLinkedAttachments(context, note)) {
+    const unit = getItem(context, attachment);
+    const { files, item: file } = unit;
+    if (seen.has(file)) {
       continue;
     }
-    const attachmentFolder = await getAttachmentFolder(context, note.path, file.name);
+    seen.add(file);
+    if (settings.isIgnored(file.path) || settings.isShared(file.path) || isInFolder(note.path, file.path) || (await getItemSourcePaths(context, unit)).some((source) => source !== note.path)
+      || await hasFixedMention(context, note, attachment)) {
+      continue;
+    }
+    const attachmentFolder = await getAttachmentFolder(context, note.path, attachment.name);
     if (attachmentFolder !== '' && isInFolder(file.path, attachmentFolder)) {
-      result.push({ file, oldPath: file.path, relativePath: file.path.slice(attachmentFolder.length + 1), root: 'attachments' });
+      result.push({ file, files, oldPath: file.path, relativePath: file.path.slice(attachmentFolder.length + 1), root: 'attachments' });
     } else if (noteFolder === '' ? dirname(file.path) === '' : isInFolder(file.path, noteFolder)) {
-      result.push({ file, oldPath: file.path, relativePath: noteFolder === '' ? file.path : file.path.slice(noteFolder.length + 1), root: 'note' });
+      result.push({ file, files, oldPath: file.path, relativePath: noteFolder === '' ? file.path : file.path.slice(noteFolder.length + 1), root: 'note' });
     }
   }
   return result;
@@ -286,10 +358,10 @@ async function moveOwnAttachments(context: Context, note: TAbstractFile, oldNote
   const { app, settings } = context;
   const noteFolder = dirname(note.path);
   const leftFolders: string[] = [];
-  const moves: { file: TFile; newPath: string }[] = [];
+  const moves: { file: TFile | TFolder; newPath: string }[] = [];
   for (const { file, oldPath, relativePath, root } of attachments) {
     // The user may have moved the attachment together with the note.
-    if (file.path !== oldPath || !app.vault.getFileByPath(oldPath) || !(note instanceof TFile) || (root === 'note' && noteFolder === oldNoteFolder)) {
+    if (file.path !== oldPath || !app.vault.getAbstractFileByPath(oldPath) || !(note instanceof TFile) || (root === 'note' && noteFolder === oldNoteFolder)) {
       continue;
     }
     const newRoot = root === 'note' ? noteFolder : await getAttachmentFolder(context, note.path, file.name);
@@ -299,10 +371,10 @@ async function moveOwnAttachments(context: Context, note: TAbstractFile, oldNote
     }
     leftFolders.push(dirname(oldPath));
     const existing = app.vault.getFileByPath(newPath);
-    if (existing && settings.data.shouldDeleteExistingFilesWhenMovingNote && await hasSameContent(context, file, existing)) {
+    if (existing && file instanceof TFile && settings.data.shouldDeleteExistingFilesWhenMovingNote && await hasSameContent(context, file, existing)) {
       await retarget(context, note, file, existing);
       if (await waitUntilUnused(context, file)) {
-        await app.fileManager.trashFile(file);
+        await context.trash(file);
       }
       continue;
     }

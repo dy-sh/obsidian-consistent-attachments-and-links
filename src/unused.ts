@@ -2,7 +2,7 @@ import { Notice, type TFile } from 'obsidian';
 
 import type { Context } from './context.ts';
 
-import { getReportPath, getUnitFolderPath, isUnused } from './attachments.ts';
+import { getUnitFolderPath, isReport, isUnused } from './attachments.ts';
 import { cleanUpFolders } from './folders.ts';
 import { chooseItems } from './modals.ts';
 import { dirname } from './paths.ts';
@@ -34,7 +34,7 @@ export async function deleteUnusedAttachments(context: Context): Promise<void> {
     // The vault may have changed while the window was open.
     if (await isUnused(context, file)) {
       const folder = dirname(file.path);
-      await app.fileManager.trashFile(file);
+      await context.trash(file);
       leftFolders.push(folder);
     }
   });
@@ -44,8 +44,7 @@ export async function deleteUnusedAttachments(context: Context): Promise<void> {
 
 async function findUnusedAttachments(context: Context): Promise<TFile[]> {
   const { app, settings } = context;
-  const reportPath = getReportPath(settings.data.consistencyReportFile);
-  const linkedPaths = new Set(Object.entries(app.metadataCache.resolvedLinks).filter(([source]) => source !== reportPath).flatMap(([, targets]) => Object.keys(targets)));
+  const linkedPaths = new Set(Object.entries(app.metadataCache.resolvedLinks).filter(([source]) => !isReport(context, source)).flatMap(([, targets]) => Object.keys(targets)));
   // A file in a folder that counts as one attachment may be used by the other files there.
   const files = app.vault.getFiles().filter(({ extension, path }) => !DOCUMENT_EXTENSIONS.has(extension.toLowerCase()) && !linkedPaths.has(path)
     && !settings.isExcludedFromCollecting(path) && getUnitFolderPath(context, path) === null);

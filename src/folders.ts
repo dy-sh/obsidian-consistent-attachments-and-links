@@ -52,6 +52,6 @@ async function deleteIfEmpty(context: Context, folder: TFolder): Promise<boolean
   if (files.length > 0 || folders.length > 0) {
     return false;
   }
-  await context.app.fileManager.trashFile(folder);
+  await context.trash(folder);
   return true;
 }

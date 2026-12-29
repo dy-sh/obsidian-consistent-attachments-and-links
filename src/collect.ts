@@ -4,7 +4,7 @@ import { Notice } from 'obsidian';
 
 import type { Context } from './context.ts';
 
-import { ensureFolder, getAttachmentFolder, getFreePath, getLinkedAttachments, getMentioningPaths, getReportPath, getSourcePaths, getUnitFolderPath, moveAll, retarget } from './attachments.ts';
+import { canRetarget, ensureFolder, getAttachmentFolder, getFreePath, getItem, getItemSourcePaths, getLinkedAttachments, getMentioningPaths, getSourcePaths, isReport, moveAll, retarget } from './attachments.ts';
 import { cleanUpFolders } from './folders.ts';
 import { askSharedAttachment, chooseItems } from './modals.ts';
 import { dirname, isInFolder } from './paths.ts';
@@ -161,19 +161,24 @@ export async function moveToProperFolder(context: Context, attachments: readonly
       new Notice(`${attachment.path} is in a shared attachment folder, so it stays where it is.`);
       return;
     }
-    const [mentioningPath] = await getMentioningPaths(context, attachment);
+    const unit = getItem(context, attachment);
+    const { files, item } = unit;
+    let mentioningPath: string | undefined;
+    for (const file of files) {
+      mentioningPath ??= (await getMentioningPaths(context, file))[0];
+    }
     if (mentioningPath !== undefined) {
       new Notice(`${attachment.path} is named in HTML, a base, a code block or the text of a property in ${mentioningPath}, so it stays where it is.`);
       return;
     }
-    const notes = (await getSourcePaths(context, attachment)).map((path) => app.vault.getFileByPath(path)).filter((note): note is TFile => note !== null);
+    const notes = (await getItemSourcePaths(context, unit)).map((path) => app.vault.getFileByPath(path)).filter((note): note is TFile => note !== null);
     const [firstNote] = notes;
     if (!firstNote) {
       new Notice(`${attachment.path} is not used by any note, so it stays where it is.`);
       return;
     }
 
-    const oldFolder = dirname(attachment.path);
+    const oldFolder = dirname(item.path);
     const folders = new Map<string, TFile[]>();
     for (const note of notes) {
       const folder = await getAttachmentFolder(context, note.path, attachment.name);
@@ -182,10 +187,15 @@ export async function moveToProperFolder(context: Context, attachments: readonly
 
     const [onlyFolder] = folders.keys();
     if (folders.size === 1 && onlyFolder !== undefined) {
-      if (onlyFolder !== oldFolder) {
-        await moveAll(context, [{ file: attachment, newPath: `${onlyFolder === '' ? '' : `${onlyFolder}/`}${attachment.name}` }]);
+      if (onlyFolder !== oldFolder && !isInFolder(onlyFolder, item.path)) {
+        await moveAll(context, [{ file: item, newPath: `${onlyFolder === '' ? '' : `${onlyFolder}/`}${item.name}` }]);
         await cleanUpFolders(context, [oldFolder]);
       }
+      return;
+    }
+
+    if (item !== attachment) {
+      new Notice(`${attachment.path} is in a folder that counts as one attachment and that several notes use, so it stays where it is.`);
       return;
     }
 
@@ -209,13 +219,23 @@ export async function moveToProperFolder(context: Context, attachments: readonly
       if (folder === oldFolder) {
         continue;
       }
-      const copy = await copyFile(context, attachment, folder);
+      const ready: TFile[] = [];
       for (const note of folderNotes) {
+        if (await canRetarget(context, note, attachment)) {
+          ready.push(note);
+        }
+      }
+      // The text of a card in a canvas keeps using the original.
+      if (ready.length === 0) {
+        continue;
+      }
+      const copy = await copyFile(context, attachment, folder);
+      for (const note of ready) {
         await retarget(context, note, attachment, copy);
       }
     }
     if (!folders.has(oldFolder) && await waitUntilUnused(context, attachment)) {
-      await app.fileManager.trashFile(attachment);
+      await context.trash(attachment);
       await cleanUpFolders(context, [oldFolder]);
     }
   });
@@ -237,21 +257,28 @@ export async function waitUntilUnused(context: Context, file: TFile): Promise<bo
 /** The attachments of a note, or nothing when the note is not one to collect for. */
 async function getCollectable(context: Context, note: TFile): Promise<TFile[]> {
   const { settings } = context;
-  const isExcluded = settings.isIgnored(note.path) || !settings.isNote(note.path) || note.path === getReportPath(settings.data.consistencyReportFile);
+  const isExcluded = settings.isIgnored(note.path) || !settings.isNote(note.path) || isReport(context, note.path);
   return isExcluded ? [] : await getLinkedAttachments(context, note);
 }
 
 /** Where an attachment of the note belongs, or `null` when it is there already or must not be moved. */
-async function getPlacement(context: Context, note: TFile, attachment: TFile): Promise<null | Placement> {
-  const { app, settings } = context;
+export async function getDestination(context: Context, note: TFile, attachment: TFile): Promise<null | Pick<Placement, 'folder' | 'isMentioned' | 'item'>> {
+  const { settings } = context;
   const folder = await getAttachmentFolder(context, note.path, attachment.name);
-  const unitPath = getUnitFolderPath(context, attachment.path);
-  const item = (unitPath !== null && app.vault.getFolderByPath(unitPath)) || attachment;
+  const { files, item } = getItem(context, attachment);
   if (settings.isExcludedFromCollecting(attachment.path) || settings.isShared(attachment.path) || dirname(item.path) === folder || isInFolder(folder, item.path) || isInFolder(note.path, item.path)) {
     return null;
   }
-  const isMentioned = await isAnyMentioned(context, item === attachment ? [attachment] : app.vault.getFiles().filter((file) => isInFolder(file.path, item.path)));
-  return { folder, isMentioned, item, otherSources: isMentioned ? [] : (await getSourcePaths(context, attachment)).filter((path) => path !== note.path) };
+  return { folder, isMentioned: await isAnyMentioned(context, files), item };
+}
+
+async function getPlacement(context: Context, note: TFile, attachment: TFile): Promise<null | Placement> {
+  const destination = await getDestination(context, note, attachment);
+  if (!destination) {
+    return null;
+  }
+  const sources = destination.isMentioned ? [] : await getItemSourcePaths(context, getItem(context, attachment));
+  return { ...destination, otherSources: sources.filter((path) => path !== note.path) };
 }
 
 async function isAnyMentioned(context: Context, files: readonly TFile[]): Promise<boolean> {

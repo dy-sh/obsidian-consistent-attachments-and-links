@@ -8,7 +8,7 @@ An Obsidian plugin. Users trust it with files that they cannot replace, so not l
 - Everything that renames files or edits links runs in `Context.enqueue`. Obsidian updates links by remembered positions without checking the text, so an edit at the same moment garbles notes. `test/obsidian/moving.test.ts` has a test for it.
 - To notice moves, wrap `runAsyncLinkUpdate` and `vault.rename`, not `fileManager.renameFile`: dragging and `Move file to...` do not call it. `test/obsidian/interface.test.ts` moves files the way users do.
 - Edit links only through `editRefs`, which checks the text before it writes.
-- Never replace a file and never delete one without `trashFile`. When it is unclear whether an attachment is used, keep it.
+- Move and delete files with `Context.move` and `Context.trash`: they try again while another program holds the file. Never replace a file. When it is unclear whether an attachment is used, keep it.
 - Ask `getSourcePaths` who uses a file. `metadataCache.resolvedLinks` alone misses canvases in older versions of Obsidian.
 - Keep the ids of commands (users bind keys to them) and the keys of settings. Read renamed keys in `parseSettings`.
 - Do not use lookbehind in regular expressions: older iOS cannot load a plugin that has one.
@@ -22,6 +22,8 @@ An Obsidian plugin. Users trust it with files that they cannot replace, so not l
 | `src/context.ts` | The queue and moving files |
 | `src/file-events.ts` | What happens after a rename, a move or a deletion |
 | `src/links.ts`, `src/link-text.ts` | Finding, parsing and rewriting links |
+| `src/plain-paths.ts`, `src/plain-path-snapshot.ts` | Paths that are not links: HTML, properties, bases |
+| `src/text-mentions.ts` | Finding names in any text, to keep the files in place |
 | `src/attachments.ts`, `src/collect.ts` | Where attachments belong, and moving them there |
 | `src/report.ts`, `src/broken-links.ts`, `src/names.ts`, `src/convert.ts`, `src/folders.ts`, `src/unused.ts` | One command each |
 | `test/unit` | Tests without Obsidian |

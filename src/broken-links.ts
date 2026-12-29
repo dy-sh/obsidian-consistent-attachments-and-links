@@ -2,9 +2,9 @@ import { type App, Notice, parseFrontMatterAliases, type TFile } from 'obsidian'
 
 import type { Context } from './context.ts';
 
-import { getReportPath } from './attachments.ts';
+import { isReport } from './attachments.ts';
 import { formatLinkText, parseLinkText } from './link-text.ts';
-import { editRefs, getLinkPath, getRefs, type PathStyle, type Ref, resolveRef } from './links.ts';
+import { editRefs, getLinkPath, getRefs, isInTable, type PathStyle, type Ref, resolveRef } from './links.ts';
 import { chooseTargets } from './modals.ts';
 import { basename, dirname } from './paths.ts';
 
@@ -31,7 +31,7 @@ export async function findBrokenLinks(context: Context): Promise<BrokenLink[]> {
   const files = groupByName(app);
   const result: BrokenLink[] = [];
   await context.forEach('Looking for broken links:', app.vault.getMarkdownFiles(), (note) => {
-    if (!settings.isIgnored(note.path) && settings.isNote(note.path) && note.path !== getReportPath(settings.data.consistencyReportFile)) {
+    if (!settings.isIgnored(note.path) && settings.isNote(note.path) && !isReport(context, note.path)) {
       const refs = getRefs(app.metadataCache.getFileCache(note));
       for (const [index, ref] of refs.entries()) {
         const link = parseLinkText(ref.original);
@@ -57,11 +57,10 @@ export async function fixBrokenLinks(context: Context): Promise<void> {
   const answers = await chooseTargets(app, broken);
   let count = 0;
   for (const note of new Set([...answers.keys()].map((link) => link.note))) {
-    const lines = (await app.vault.read(note)).split('\n');
-    count += await editRefs(app, note, (ref, index, refs) => {
+    count += await editRefs(app, note, (ref, index, refs, content) => {
       const answer = [...answers].find(([link]) => link.note === note && link.ref.original === ref.original
         && (ref.key === null ? link.ref.key === null && link.occurrence === getOccurrence(refs, index) : link.ref.key !== null));
-      return answer ? getFixedLink(app, ref, note, answer[1], isInTable(app, ref, note, lines[ref.line - 1] ?? '')) : null;
+      return answer ? getFixedLink(app, ref, note, answer[1], isInTable(app, ref, note, content)) : null;
     });
   }
   if (answers.size > 0) {
@@ -103,16 +102,6 @@ function getFixedLink(app: App, ref: Ref, note: TFile, target: TFile, isTable: b
   // `[[Alias]]` becomes `[[Note|Alias]]`, so that the text reads as before.
   const isRenamed = link.isWiki && !link.isEmbed && link.text === null && link.subpath === '' && ref.key === null && !isTable && getNameKey(link.path) !== getNameKey(target.path);
   return formatLinkText({ ...link, text: isRenamed ? basename(link.path) : link.text, path: getLinkPath(app, { isWiki: link.isWiki, sourcePath: note.path, style, target }) });
-}
-
-/** A `|` would start a new cell there. */
-function isInTable(app: App, ref: Ref, note: TFile, line: string): boolean {
-  // Obsidian lists only the outermost blocks, so a table in a callout is known by its line.
-  if (line.replaceAll(ref.original, '').includes('|')) {
-    return true;
-  }
-  const start = ref.range?.start ?? 0;
-  return app.metadataCache.getFileCache(note)?.sections?.some(({ position, type }) => type === 'table' && position.start.offset <= start && start < position.end.offset) ?? false;
 }
 
 function groupByName(app: App): Map<string, Candidate[]> {

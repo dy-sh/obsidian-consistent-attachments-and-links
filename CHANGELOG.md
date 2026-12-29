@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 7.5.0
+
+### Added
+
+- when files or folders are renamed or moved, paths that Obsidian does not update follow them: `<img src="image.png">` and other HTML, properties such as `cover: image.png`, and `file.hasLink()`, `file.inFolder()`, `file.folder` and similar in bases
+- the commands `Replace all Markdown links with wikilinks` and `Replace all Markdown embeds with wiki embeds`
+- the commands that convert links in the whole vault ask before they start
+
+### Changed
+
+- a base that a note shows is no longer collected or moved as an attachment of the note
+
+### Fixed
+
+- Obsidian garbles a note with a link around an image, `[![](small.png)](big.png)`, when the big image is renamed or moved. The plugin now puts the text right
+- the same for links to names with `%`, such as `50% off.png`
+- links through a folder with `#` in its name were broken when a note moved
+- when an attachment was deleted before its note, a file with the same name in another folder could be deleted with the note
+- an attachment is kept when it is used in properties that Obsidian cannot read because of a mistake in them, in a reference such as `[id]: image.png`, in an HTML comment, or with an encoded name in a card of a canvas
+- `Folders that count as one attachment` are kept whole when notes are moved or deleted too, not only when attachments are collected
+- a file that another program uses for a moment, such as an antivirus or a sync client, no longer stays behind: the plugin tries again
+- links and headings with `)` or `%` were broken when wikilinks were replaced with Markdown links
+- with two files such as `attachments/a.png` and `notes/attachments/a.png`, a link could be changed to lead to the other one
+- attachment folders whose letter case differs from the setting are recognized
+- the report does not replace a note that is not a report, and lists as misplaced only what collecting would move
+
 ## 7.4.0
 
 ### Added

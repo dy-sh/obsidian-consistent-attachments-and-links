@@ -7,6 +7,7 @@ import { LinkSnapshot } from './links.ts';
 import { chooseItems } from './modals.ts';
 import { findNameProblems, findUnicodeTwins, type NameProblem } from './name-rules.ts';
 import { basename, dirname, isInFolder } from './paths.ts';
+import { PlainPathSnapshot } from './plain-path-snapshot.ts';
 
 interface Item {
   readonly file: TAbstractFile;
@@ -58,13 +59,15 @@ export async function fixIncompatibleNames(context: Context): Promise<void> {
   });
   let count = 0;
   const files = app.vault.getFiles().filter((other) => chosen.some(({ item }) => other === item.file || isInFolder(other.path, item.path)));
-  const snapshot = new LinkSnapshot(app, files, true);
+  const snapshot = await LinkSnapshot.create(app, files, { isThorough: true, newPaths: chosen.map(({ newName }) => newName) });
+  const plainPaths = await PlainPathSnapshot.create(context, chosen.map(({ item }) => item.file));
   await context.forEach('Renaming:', chosen, async ({ item: { file }, newName }) => {
     const folder = dirname(file.path);
     await context.move(file, getFreePath(context, `${folder === '' ? '' : `${folder}/`}${newName}`));
     count++;
   });
   await snapshot.repair();
+  await plainPaths.repair();
   if (chosen.length > 0) {
     new Notice(`Renamed: ${String(count)}`);
   }

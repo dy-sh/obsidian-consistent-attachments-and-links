@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatLinkText, type LinkText, parseLinkText, toMarkdownLink } from '../../src/link-text.ts';
+import { formatLinkText, type LinkText, parseLinkText, toMarkdownLink, toWikilink } from '../../src/link-text.ts';
 
 function parse(text: string): LinkText {
   const link = parseLinkText(text);
@@ -36,6 +36,25 @@ describe('link text', () => {
     expect(parse('[t](a%20b.md#H "x")')).toMatchObject({ isWiki: false, path: 'a b.md', subpath: '#H', text: 't', title: ' "x"' });
     expect(parse(String.raw`![[a b#c\|d]]`)).toMatchObject({ isEmbed: true, isWiki: true, path: 'a b', subpath: '#c', text: 'd' });
     expect(parseLinkText('plain')).toBeNull();
+  });
+
+  it('writes headings and names that need encoding', () => {
+    expect(toMarkdownLink(parse('[[a#1) Intro 100%]]'), 'a.md', 'a')).toBe('[a](a.md#1%29%20Intro%20100%25)');
+    expect(formatLinkText(parse('[a](a%23b.md#H)'))).toBe('[a](a%23b.md#H)');
+    expect(formatLinkText(parse('[a](<a%23b c.md>)'))).toBe('[a](<a%23b c.md>)');
+  });
+
+  it('turns Markdown links into wikilinks', () => {
+    const convert = (text: string, path: string, isInTable = false): null | string => toWikilink(parse(text), path, path, isInTable);
+    expect(convert('[x](f/n%20o.md#A%20b)', 'n o')).toBe('[[n o#A b|x]]');
+    expect(convert('[n](n.md)', 'n')).toBe('[[n]]');
+    expect(convert('![](i.png)', 'i.png')).toBe('![[i.png]]');
+    expect(convert('![200](i.png)', 'i.png', true)).toBe(String.raw`![[i.png\|200]]`);
+    expect(convert('[a](n.md "title")', 'n')).toBeNull();
+    expect(convert(String.raw`[a \[b\]](n.md)`, 'n')).toBeNull();
+    expect(convert('[![](i.png)](n.md)', 'n')).toBeNull();
+    expect(convert('[a](n.md)', 'n#1')).toBeNull();
+    expect(convert(String.raw`[snake\_case \* x](n.md)`, 'n')).toBe('[[n|snake_case * x]]');
   });
 
   it('keeps a broken percent sign', () => {

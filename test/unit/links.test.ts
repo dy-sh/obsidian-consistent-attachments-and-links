@@ -15,6 +15,21 @@ function apply(frontmatter: string, ...changes: { newText: string; ref: Ref }[])
   return result.slice(0, -body.length);
 }
 
+describe('links in the text', () => {
+  it('change together with the image inside them', () => {
+    const inner = '![s](a/s.png)';
+    const outer = `[${inner}](a/b.png)`;
+    const content = `x ${outer} y [t](t.md)`;
+    const at = (original: string, newText: string): { newText: string; ref: Ref } => {
+      const start = content.indexOf(original);
+      return { newText, ref: { ...change(original, newText).ref, key: null, range: { end: start + original.length, start } } };
+    };
+    const changes = [at(outer, `[${inner}](../long/b.png)`), at(inner, '![s](../long/s.png)'), at('[t](t.md)', '[t](../t.md)')];
+    expect(applyChanges(content, 0, changes)).toBe('x [![s](../long/s.png)](../long/b.png) y [t](../t.md)');
+    expect(applyChanges(content, 0, changes.slice(1))).toBe('x [![s](../long/s.png)](a/b.png) y [t](../t.md)');
+  });
+});
+
 describe('links in properties', () => {
   it('are replaced in every property, but not in the text', () => {
     expect(apply('a: "[[Old]]"\nb: ["[[Old]]"]', change('[[Old]]', '[[New]]'))).toBe('a: "[[New]]"\nb: ["[[New]]"]');

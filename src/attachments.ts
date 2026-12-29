@@ -1,18 +1,22 @@
-import type { TFile } from 'obsidian';
+import type { CachedMetadata, TFile, TFolder } from 'obsidian';
 
 import type { Context } from './context.ts';
 
 import { formatLinkText, parseLinkText } from './link-text.ts';
-import { editRefs, getLinkName, getLinkNames, getLinkPath, getPathStyle, getRefs, LinkSnapshot, type Ref, resolveRef } from './links.ts';
+import { editRefs, getLinkName, getLinkNames, getLinkPath, getPathStyle, getRefs, isExactPath, LinkSnapshot, type Ref, resolveRef } from './links.ts';
 import { basename, dirname, isInFolder, join, splitExtension } from './paths.ts';
-import { findMentionedPaths, getMentionText } from './text-mentions.ts';
+import { decodePlainPath, findPlainPaths, replacePlainPaths } from './plain-paths.ts';
+import { findMentionedPaths, getMentionText, getSearchText } from './text-mentions.ts';
 
 const READ_BATCH_SIZE = 50;
+/** The first heading of every report, also of those from older versions. */
+export const REPORT_START = 'Bad links';
 const CUSTOM_LOCATION_PLUGIN_ID = 'obsidian-custom-attachment-location';
 
 export interface CanvasContent {
-  /** `null` when the canvas is damaged and cannot be parsed. */
-  readonly nodes: null | readonly CanvasNode[];
+  /** The files on cards, and the images behind groups. */
+  readonly files: ReadonlySet<string>;
+  /** The text of the cards in lower case, or the whole canvas when it is damaged and cannot be parsed. */
   readonly text: string;
 }
 
@@ -21,6 +25,22 @@ interface CanvasNode {
   readonly background?: unknown;
   readonly file?: unknown;
   readonly text?: unknown;
+}
+
+/** An attachment, or the folder that counts as one attachment with everything in it. */
+export interface AttachmentItem {
+  readonly files: readonly TFile[];
+  readonly item: TFile | TFolder;
+}
+
+/** What Obsidian knows about a note, and the parts of the note that Obsidian does not know. */
+export interface NoteMentions {
+  readonly cache: CachedMetadata | null;
+  readonly mtime: number;
+  /** The names at the end of the paths that `PlainPathSnapshot` can update. */
+  readonly plainNames: ReadonlySet<string>;
+  readonly size: number;
+  readonly text: string;
 }
 
 /** The folder the attachments of a note belong in, by Obsidian's `Default location for new attachments`. */
@@ -32,16 +52,30 @@ export async function getAttachmentFolder(context: Context, notePath: string, at
   const configured = app.vault.getConfig('attachmentFolderPath');
   const location = typeof configured === 'string' ? configured : '/';
   const isRelative = location === '.' || location.startsWith('./');
-  return (isRelative ? join(dirname(notePath), location) : join(location)) ?? '';
+  return getRealFolderPath(context, (isRelative ? join(dirname(notePath), location) : join(location)) ?? '');
 }
 
-/** The files a note links to that are attachments, in the order of the links. */
+/** The path of the folder as it is on disk. Obsidian ignores letter case when it looks for the attachment folder, and so do most disks. */
+function getRealFolderPath(context: Context, path: string): string {
+  const { vault } = context.app;
+  if (path === '' || vault.getFolderByPath(path)) {
+    return path;
+  }
+  const found = vault.getAbstractFileByPathInsensitive?.(path);
+  if (found && vault.getFolderByPath(found.path)) {
+    return found.path;
+  }
+  const parent = getRealFolderPath(context, dirname(path));
+  return `${parent === '' ? '' : `${parent}/`}${basename(path)}`;
+}
+
+/** The files a note links to that are attachments, in the order of the links. A base is written by the user, like a note. */
 export async function getLinkedAttachments(context: Context, note: TFile): Promise<TFile[]> {
   const { app, settings } = context;
   const targets = note.extension === 'canvas'
     ? await getCanvasTargets(context, note)
     : getRefs(app.metadataCache.getFileCache(note)).map((ref) => resolveRef(app, ref, note.path));
-  return [...new Set(targets)].filter((file): file is TFile => file !== null && !settings.isNote(file.path));
+  return [...new Set(targets)].filter((file): file is TFile => file !== null && !settings.isNote(file.path) && file.extension !== 'base');
 }
 
 /**
@@ -54,23 +88,21 @@ export async function getSourcePaths(context: Context, target: TFile): Promise<s
   const result = new Set(Object.keys(resolvedLinks).filter((sourcePath) => resolvedLinks[sourcePath]?.[target.path]));
   // Obsidian may take a Markdown link for one to a file with the same name elsewhere, or not follow it because of a `#`.
   for (const { note, ref } of getRefsByName(context, target)) {
-    if (!result.has(note.path) && resolveRef(context.app, ref, note.path) === target) {
+    if (!result.has(note.path) && (resolveRef(context.app, ref, note.path) === target || isExactPath(context.app, parseLinkText(ref.original)?.path ?? ref.link, note.path, target))) {
       result.add(note.path);
     }
   }
-  const [shortName] = getWrittenNames(target);
+  const searchedName = getWrittenNames(target)[0].normalize('NFC').toLowerCase();
   for (const canvas of vault.getFiles().filter((file) => file.extension === 'canvas' && !result.has(file.path))) {
-    const { nodes, text } = await readCanvas(context, canvas);
-    // A damaged canvas cannot be parsed, but its text can still be searched.
-    if (nodes ? nodes.some((node) => node.file === target.path || node.background === target.path || (typeof node.text === 'string' && node.text.includes(shortName))) : text.includes(shortName)) {
+    const { files, text } = await readCanvas(context, canvas);
+    if (files.has(target.path) || text.includes(searchedName)) {
       result.add(canvas.path);
     }
   }
   for (const path of await getMentioningPaths(context, target)) {
     result.add(path);
   }
-  result.delete(getReportPath(context.settings.data.consistencyReportFile));
-  return [...result];
+  return [...result].filter((path) => !isReport(context, path));
 }
 
 /**
@@ -79,36 +111,67 @@ export async function getSourcePaths(context: Context, target: TFile): Promise<s
  */
 export async function getMentioningPaths(context: Context, target: TFile): Promise<string[]> {
   const { vault } = context.app;
-  const reportPath = getReportPath(context.settings.data.consistencyReportFile);
-  const files = vault.getFiles().filter((file) => (file.extension === 'md' || file.extension === 'base') && file.path !== reportPath);
+  const mentions = await readMentions(context);
+  const names = getWrittenNames(target).map((name) => name.normalize('NFC'));
+  return [...mentions].filter(([file, { text }]) => isMentioned(vault, names, target, file.path, text)).map(([file]) => file.path);
+}
+
+/** Whether the note names the file in a way that nothing updates, so that the file cannot move along with the note. */
+export async function hasFixedMention(context: Context, note: TFile, target: TFile): Promise<boolean> {
+  const { vault } = context.app;
+  if (note.extension !== 'md') {
+    return false;
+  }
+  const content = await vault.cachedRead(note);
+  const paths = findPlainPaths(content, false);
+  const rest = getMentionText(replacePlainPaths(content, paths, paths.map(() => '')), false);
+  // A path from the folder of the note stays right when both move.
+  return getWrittenNames(target).flatMap((name) => findMentionedPaths(rest, name.normalize('NFC')))
+    .some((path) => path.includes('/') && join(path) === target.path && join(dirname(note.path), path) !== target.path);
+}
+
+function isMentioned(vault: Context['app']['vault'], names: readonly string[], target: TFile, sourcePath: string, text: string): boolean {
+  return text !== '' && names.flatMap((name) => findMentionedPaths(text, name)).some((path) => {
+    // Another file with the same name does not count when the path leads exactly to it.
+    const exact = [join(dirname(sourcePath), path), join(path)].map((candidate) => vault.getFileByPath(candidate ?? '') ?? vault.getFileByPath(`${candidate ?? ''}.md`)).filter((found) => found !== null);
+    return exact.length === 0 || exact.includes(target);
+  });
+}
+
+/** Reads the notes and bases that changed since the last time. The first time takes a moment in a big vault. */
+export async function readMentions(context: Context): Promise<Map<TFile, NoteMentions>> {
+  const { metadataCache, vault } = context.app;
+  const files = vault.getFiles().filter((file) => (file.extension === 'md' || file.extension === 'base') && !isReport(context, file.path));
   const changed = files.filter((file) => {
-    const known = context.mentionTexts.get(file);
-    return known?.mtime !== file.stat.mtime || known.size !== file.stat.size;
+    const known = context.mentions.get(file);
+    return known?.mtime !== file.stat.mtime || known.size !== file.stat.size || known.cache !== metadataCache.getFileCache(file);
   });
   for (let index = 0; index < changed.length; index += READ_BATCH_SIZE) {
     await Promise.all(changed.slice(index, index + READ_BATCH_SIZE).map(async (file) => {
       const { mtime, size } = file.stat;
-      context.mentionTexts.set(file, { mtime, size, text: getMentionText(await vault.cachedRead(file), file.extension === 'base') });
+      const isBase = file.extension === 'base';
+      const content = await vault.cachedRead(file);
+      const cache = metadataCache.getFileCache(file);
+      context.mentions.set(file, {
+        cache,
+        mtime,
+        plainNames: new Set(findPlainPaths(content, isBase).map((path) => basename(decodePlainPath(path)).toLowerCase())),
+        size,
+        text: getMentionText(content, isBase, new Set((cache?.frontmatterLinks ?? []).map(({ original }) => original)))
+      });
     }));
   }
-
-  const names = getWrittenNames(target).map((name) => name.normalize('NFC'));
-  return files.filter((file) => {
-    const text = context.mentionTexts.get(file)?.text ?? '';
-    return text !== '' && names.flatMap((name) => findMentionedPaths(text, name)).some((path) => {
-      // Another file with the same name does not count when the path leads exactly to it.
-      const exact = [join(dirname(file.path), path), join(path)].map((candidate) => vault.getFileByPath(candidate ?? '') ?? vault.getFileByPath(`${candidate ?? ''}.md`)).filter((found) => found !== null);
-      return exact.length === 0 || exact.includes(target);
-    });
-  }).map((file) => file.path);
+  return new Map(files.flatMap((file): [TFile, NoteMentions][] => {
+    const known = context.mentions.get(file);
+    return known ? [[file, known]] : [];
+  }));
 }
 
 /** The links in notes that end with the name of the file, wherever they lead. */
 function getRefsByName(context: Context, target: TFile): { note: TFile; ref: Ref }[] {
   const { metadataCache, vault } = context.app;
   const name = getLinkName(target.name);
-  const reportPath = getReportPath(context.settings.data.consistencyReportFile);
-  return vault.getMarkdownFiles().filter((note) => note.path !== reportPath).flatMap((note) => {
+  return vault.getMarkdownFiles().filter((note) => !isReport(context, note.path)).flatMap((note) => {
     const cache = metadataCache.getFileCache(note);
     return getLinkNames(cache).has(name)
       ? getRefs(cache).filter((ref) => getLinkName(parseLinkText(ref.original)?.path ?? ref.link) === name).map((ref) => ({ note, ref }))
@@ -128,7 +191,8 @@ export async function isUnused(context: Context, attachment: TFile, deletedPath?
   const isMentionedInBrokenLinks = (): boolean => Object.values(app.metadataCache.unresolvedLinks)
     .some((links) => Object.keys(links).some((link) => getLinkName(link.replace(/#.*$/s, '')) === getLinkName(attachment.name)))
     || getRefsByName(context, attachment).some(({ note, ref }) => resolveRef(app, ref, note.path) === null);
-  return app.vault.getFileByPath(attachment.path) === attachment && !settings.isIgnored(attachment.path) && !settings.isShared(attachment.path)
+  // Taken out of its folder, a part of a saved web page would leave the page broken.
+  return app.vault.getFileByPath(attachment.path) === attachment && getUnitFolderPath(context, attachment.path) === null && !settings.isIgnored(attachment.path) && !settings.isShared(attachment.path)
     && !isMentionedInBrokenLinks() && (await getSourcePaths(context, attachment)).every((source) => source === deletedPath);
 }
 
@@ -144,7 +208,33 @@ export function getUnitFolderPath(context: Context, attachmentPath: string): nul
   return null;
 }
 
-/** The note with the consistency report. It links to files only to name them, so it does not count as a user of them. */
+export function getItem(context: Context, attachment: TFile): AttachmentItem {
+  const { vault } = context.app;
+  const unitPath = getUnitFolderPath(context, attachment.path);
+  const folder = unitPath === null ? null : vault.getFolderByPath(unitPath);
+  return folder ? { files: vault.getFiles().filter((file) => isInFolder(file.path, folder.path)), item: folder } : { files: [attachment], item: attachment };
+}
+
+/** The notes, canvases and bases that use any file of the item. */
+export async function getItemSourcePaths(context: Context, { files }: AttachmentItem): Promise<string[]> {
+  const result = new Set<string>();
+  for (const file of files) {
+    for (const path of await getSourcePaths(context, file)) {
+      result.add(path);
+    }
+  }
+  return [...result];
+}
+
+/** Whether the note is the consistency report. It links to files only to name them, so it does not count as a user of them. */
+export function isReport(context: Context, path: string): boolean {
+  const { metadataCache, vault } = context.app;
+  // The user may have chosen the path of a real note by mistake.
+  const file = path === getReportPath(context.settings.data.consistencyReportFile) ? vault.getFileByPath(path) : null;
+  return file !== null && (metadataCache.getFileCache(file)?.headings?.[0]?.heading.startsWith(REPORT_START) ?? false);
+}
+
+/** The path of the note with the consistency report. */
 export function getReportPath(setting: string): string {
   const path = join(setting.trim()) ?? '';
   if (path === '') {
@@ -187,23 +277,58 @@ export async function moveAll(context: Context, moves: readonly { readonly file:
   }
   const { vault } = context.app;
   const files = vault.getFiles().filter((file) => moves.some((move) => file === move.file || isInFolder(file.path, move.file.path)));
-  const snapshot = new LinkSnapshot(context.app, files);
-  try {
-    for (const { file, newPath } of moves) {
-      const freePath = getFreePath(context, newPath);
-      await ensureFolder(context, dirname(freePath));
+  const snapshot = await LinkSnapshot.create(context.app, files, { newPaths: moves.map(({ newPath }) => newPath) });
+  const oldPaths = new Map(files.map((file) => [file, file.path]));
+  const errors: unknown[] = [];
+  for (const { file, newPath } of moves) {
+    // One file that cannot be moved must not keep the others from moving.
+    try {
+      const folder = getRealFolderPath(context, dirname(newPath));
+      const freePath = getFreePath(context, `${folder === '' ? '' : `${folder}/`}${basename(newPath)}`);
+      await ensureFolder(context, folder);
       await context.move(file, freePath);
+    } catch (error) {
+      errors.push(error);
     }
-  } finally {
-    await snapshot.repair();
   }
+  await snapshot.repair();
+  await updateCanvases(context, oldPaths);
+  if (errors.length > 0) {
+    throw errors[0];
+  }
+}
+
+/** Obsidian updates canvases only while its Canvas plugin is on. */
+async function updateCanvases(context: Context, oldPaths: ReadonlyMap<TFile, string>): Promise<void> {
+  const { app } = context;
+  if (app.internalPlugins?.getEnabledPluginById('canvas')) {
+    return;
+  }
+  for (const canvas of app.vault.getFiles().filter((file) => file.extension === 'canvas')) {
+    const { files } = await readCanvas(context, canvas);
+    const moved = [...oldPaths].filter(([file, oldPath]) => file.path !== oldPath && files.has(oldPath));
+    if (moved.length > 0) {
+      await app.vault.process(canvas, (content) => replaceInCanvas(content, new Map(moved.map(([file, oldPath]) => [oldPath, file.path]))));
+    }
+  }
+}
+
+/** In one pass, so that a file that took the path of another one is not replaced twice. */
+function replaceInCanvas(content: string, newPaths: ReadonlyMap<string, string>): string {
+  const texts = new Map([...newPaths].map(([from, to]) => [JSON.stringify(from), JSON.stringify(to)]));
+  return content.replace(/"(?:[^"\\]|\\.)*"/g, (text) => texts.get(text) ?? text);
+}
+
+/** Whether `retarget` can make the note use another file. It cannot change the text of a card in a canvas. */
+export async function canRetarget(context: Context, note: TFile, from: TFile): Promise<boolean> {
+  return note.extension === 'canvas' ? (await readCanvas(context, note)).files.has(from.path) : note.extension === 'md';
 }
 
 /** Makes one note use another file in place of the one it links to. */
 export async function retarget(context: Context, note: TFile, from: TFile, to: TFile): Promise<void> {
   const { app } = context;
   if (note.extension === 'canvas') {
-    await app.vault.process(note, (content) => content.replaceAll(JSON.stringify(from.path), () => JSON.stringify(to.path)));
+    await app.vault.process(note, (content) => replaceInCanvas(content, new Map([[from.path, to.path]])));
     return;
   }
   await editRefs(app, note, (ref) => {
@@ -224,20 +349,25 @@ async function readCanvas(context: Context, canvas: TFile): Promise<CanvasConten
     return known.content;
   }
   const text = await context.app.vault.cachedRead(canvas);
-  let nodes: null | readonly CanvasNode[] = null;
+  let content: CanvasContent;
   try {
-    nodes = text.trim() === '' ? [] : (JSON.parse(text) as { nodes?: CanvasNode[] }).nodes ?? [];
+    const nodes = text.trim() === '' ? [] : (JSON.parse(text) as { nodes?: CanvasNode[] }).nodes ?? [];
+    const isText = (value: unknown): value is string => typeof value === 'string';
+    content = {
+      files: new Set(nodes.flatMap((node) => [node.file, node.background]).filter(isText)),
+      text: getSearchText(nodes.map((node) => node.text).filter(isText).join('\n'))
+    };
   } catch {
+    // It can still be searched.
     console.warn(`Consistent Attachments and Links: ${canvas.path} is damaged.`);
+    content = { files: new Set(), text: getSearchText(text) };
   }
-  const content = { nodes, text: nodes ? '' : text };
   context.canvases.set(canvas, { content, mtime, size });
   return content;
 }
 
 async function getCanvasTargets(context: Context, canvas: TFile): Promise<(null | TFile)[]> {
-  const { nodes } = await readCanvas(context, canvas);
-  return (nodes ?? []).map((node) => typeof node.file === 'string' ? context.app.vault.getFileByPath(node.file) : null);
+  return [...(await readCanvas(context, canvas)).files].map((path) => context.app.vault.getFileByPath(path));
 }
 
 /** Obsidian creates the folder when it is asked for a path, so a folder that was not there is removed again. */

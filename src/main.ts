@@ -26,6 +26,12 @@ const CONVERSIONS: readonly { conversion: Conversion; id: string; name: string }
   { conversion: { isEmbed: false, kind: 'to-relative' }, id: 'convert-all-link-paths-to-relative', name: 'Convert all link paths to relative' }
 ];
 
+/** The way back. Not a part of `Reorganize vault`. */
+const WIKI_CONVERSIONS: typeof CONVERSIONS = [
+  { conversion: { isEmbed: false, kind: 'to-wiki' }, id: 'replace-all-markdown-links-with-wikilinks', name: 'Replace all Markdown links with wikilinks' },
+  { conversion: { isEmbed: true, kind: 'to-wiki' }, id: 'replace-all-markdown-embeds-with-wiki-embeds', name: 'Replace all Markdown embeds with wiki embeds' }
+];
+
 export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
   private readonly collectTimers = new Map<string, number>();
   private context!: Context;
@@ -54,6 +60,9 @@ export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
         handleDeletion(this.context, file, cache).catch((error: unknown) => {
           console.error('Consistent Attachments and Links:', error);
         });
+      }));
+      this.registerEvent(this.app.vault.on('delete', (file) => {
+        this.context.deletedNames.add(file.name.toLowerCase());
       }));
       this.registerEvent(this.app.metadataCache.on('changed', (file) => {
         this.collectLater(file);
@@ -93,8 +102,17 @@ export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
       id: 'move-attachment-to-proper-folder',
       name: 'Move attachment to proper folder'
     });
-    for (const { conversion, id, name } of CONVERSIONS) {
-      this.addVaultCommand(id, name, () => convertLinks(context, this.app.vault.getMarkdownFiles(), conversion));
+    for (const { conversion, id, name } of [...CONVERSIONS, ...WIKI_CONVERSIONS]) {
+      this.addVaultCommand(id, name, async () => {
+        const isConfirmed = await askConfirmation(this.app, {
+          button: 'Convert',
+          message: `${name}: this changes every note in the vault and cannot be undone, so back up your vault first. To try it on one note, use the command for the current note.`,
+          title: 'Convert links'
+        });
+        if (isConfirmed) {
+          await convertLinks(context, this.app.vault.getMarkdownFiles(), conversion);
+        }
+      });
       this.addNoteCommand(`${id}-current-note`, `${name} in current note`, (note) => convertLinks(context, [note], conversion));
     }
   }

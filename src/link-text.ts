@@ -43,7 +43,7 @@ export function parseLinkText(original: string): LinkText | null {
     isAngled: markdown[3] !== undefined,
     isEmbed: markdown[1] === '!',
     isWiki: false,
-    path: decode(path),
+    path: decodePath(path),
     separator: '|',
     subpath,
     text: markdown[2] ?? '',
@@ -56,7 +56,9 @@ export function formatLinkText(link: LinkText): string {
   if (link.isWiki) {
     return `${prefix}[[${link.path}${link.subpath}${link.text === null ? '' : `${link.separator}${link.text}`}]]`;
   }
-  const target = link.isAngled ? `<${link.path}${link.subpath}>` : `${encodePath(link.path)}${link.subpath}`;
+  // A `#` in the name of a file would start a heading.
+  const path = link.isAngled ? link.path.replaceAll('#', '%23') : encodePath(link.path).replaceAll('#', '%23');
+  const target = link.isAngled ? `<${path}${link.subpath}>` : `${path}${link.subpath}`;
   return `${prefix}[${link.text ?? ''}](${target}${link.title})`;
 }
 
@@ -67,13 +69,24 @@ export function toMarkdownLink(link: LinkText, path: string, displayText: string
     ...link,
     isWiki: false,
     path,
-    // Obsidian reads a heading with spaces in a Markdown link only when the spaces are encoded.
-    subpath: link.subpath.replaceAll(' ', '%20'),
+    // A space or a `)` would end the link.
+    subpath: encodePath(link.subpath),
     text: raw.replace(/\\?[[\]]/g, (match) => match.startsWith('\\') ? match : `\\${match}`)
   });
 }
 
-function decode(path: string): string {
+/** Turns a Markdown link into a wikilink, or returns `null` when a wikilink cannot say the same. `name` is what Obsidian shows for a wikilink without a text. */
+export function toWikilink(link: LinkText, path: string, name: string, isInTable: boolean): null | string {
+  const text = (link.text ?? '').replace(/\\([!-/:-@[-`{-~])/g, '$1');
+  const subpath = decodePath(link.subpath);
+  if (link.title !== '' || /[[\]|\n]/.test(text) || /[[\]|#^]/.test(path) || /[[\]|\n]/.test(subpath)) {
+    return null;
+  }
+  const isTextNeeded = link.isEmbed ? text !== '' : text !== name || subpath !== '';
+  return formatLinkText({ ...link, isWiki: true, path, separator: isInTable ? '\\|' : '|', subpath, text: isTextNeeded ? text : null });
+}
+
+export function decodePath(path: string): string {
   try {
     return decodeURIComponent(path);
   } catch {
@@ -81,7 +94,7 @@ function decode(path: string): string {
   }
 }
 
-function encodePath(path: string): string {
+export function encodePath(path: string): string {
   // eslint-disable-next-line no-control-regex -- Control characters end a Markdown link target.
   return path.replace(/[\u0000-\u0020%()<>\\]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 }
