@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { DEFAULT_SETTINGS, parseSettings, Settings } from '../../src/settings.ts';
+import { DEFAULT_SETTINGS, isFromVersions4To6, parseSettings, Settings } from '../../src/settings.ts';
 
 describe('settings', () => {
   it('uses the defaults for missing and damaged data', () => {
@@ -35,6 +35,15 @@ describe('settings', () => {
       shouldUpdateLinks: true
     });
     expect(data).toMatchObject({ attachmentUnitFolderPaths: ['u'], shouldDeleteAttachmentsWithNote: true, shouldUpdateLinks: true });
+  });
+
+  it('recognizes the data of versions 4 to 6, and only theirs', () => {
+    expect(isFromVersions4To6({ proposedRenameDeleteSettings: null })).toBe(true);
+    expect(isFromVersions4To6({ isVaultCaretakerSuggestionDeclined: false })).toBe(true);
+    expect(isFromVersions4To6({ isVaultCaretakerSuggestionDeclined: false, wasReturnNoticeShown: true })).toBe(false);
+    expect(isFromVersions4To6(null)).toBe(false);
+    expect(isFromVersions4To6({ hadDangerousSettingsReverted: true, moveAttachmentsWithNote: true })).toBe(false);
+    expect(isFromVersions4To6(DEFAULT_SETTINGS)).toBe(false);
   });
 
   it('tells notes from attachments', () => {

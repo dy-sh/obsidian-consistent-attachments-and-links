@@ -12,6 +12,7 @@ import { askConfirmation, showWarning } from './modals.ts';
 import { fixIncompatibleNames } from './names.ts';
 import { isInFolder } from './paths.ts';
 import { checkConsistency } from './report.ts';
+import { showReturnNotice } from './return-notice.ts';
 import { SettingsTab } from './settings-tab.ts';
 import { Settings } from './settings.ts';
 
@@ -29,7 +30,8 @@ export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
   private context!: Context;
 
   public override async onload(): Promise<void> {
-    this.context = new Context(this.app, new Settings(await this.loadData()));
+    const saved: unknown = await this.loadData();
+    this.context = new Context(this.app, new Settings(saved));
     this.addSettingTab(new SettingsTab(this.app, this, this.context, () => this.saveSettings()));
     this.addCommands();
     this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
@@ -55,7 +57,7 @@ export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
       this.registerEvent(this.app.metadataCache.on('changed', (file) => {
         this.collectLater(file);
       }));
-      void this.showBackupWarning();
+      void this.showBackupWarning().then(() => showReturnNotice(this, this.context, saved));
     });
   }
 

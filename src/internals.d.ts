@@ -4,6 +4,7 @@ import 'obsidian';
 declare module 'obsidian' {
   interface App {
     readonly plugins: { readonly enabledPlugins: Set<string> };
+    readonly setting: { open(): void; openTabById(id: string): void };
   }
 
   interface FileManager {

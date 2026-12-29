@@ -76,6 +76,21 @@ const SET_ASIDE_KEYS: Readonly<Record<string, keyof SettingsData>> = {
   shouldUpdateFileNameAliases: 'shouldChangeNoteBacklinksDisplayText'
 };
 
+/** Versions 4.0.0 to 6.0.0 wrote these, and no other version did. */
+const KEYS_OF_VERSIONS_4_TO_6: readonly string[] = [
+  'isAdvancedRenameAndDeleteHandlerSuggestionDeclined',
+  'isCustomAttachmentLocationSuggestionDeclined',
+  'isVaultCaretakerSuggestionDeclined',
+  'maxVaultRootPathLength',
+  'proposedCollectSettings',
+  'proposedRenameDeleteSettings',
+  'shouldCreateNoteToPreserveOriginalName',
+  'sidecarNoteNamePattern'
+];
+
+/** Marks in `data.json` that the notice for those versions was shown. Saving the settings drops it together with the old keys. */
+export const RETURN_NOTICE_KEY = 'wasReturnNoticeShown';
+
 export class Settings {
   public data: SettingsData;
   private attachmentUnitFolders!: PathMatcher;
@@ -122,6 +137,11 @@ export class Settings {
     return /\.(?:canvas|md)$/.test(lower)
       && !this.data.treatAsAttachmentExtensions.some((extension) => extension && lower.endsWith(extension.toLowerCase()));
   }
+}
+
+/** Whether `data.json` was last written by one of the versions 4 to 6, and the user has not been told what changed since. */
+export function isFromVersions4To6(saved: unknown): boolean {
+  return isRecord(saved) && saved[RETURN_NOTICE_KEY] !== true && KEYS_OF_VERSIONS_4_TO_6.some((key) => key in saved);
 }
 
 export function parseSettings(saved: unknown): SettingsData {
@@ -186,6 +206,6 @@ function getValid(key: keyof SettingsData, value: unknown, defaultValue: unknown
   return choices && !choices.includes(value as string) ? defaultValue : value;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

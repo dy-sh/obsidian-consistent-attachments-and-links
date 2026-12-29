@@ -1,3 +1,7 @@
 .consistent-attachments-invalid {
   border-color: var(--text-error);
 }
+
+.consistent-attachments-notice p {
+  margin-block: 0.5em;
+}

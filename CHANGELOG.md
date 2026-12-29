@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 7.3.0
+
+### Added
+
+- the settings of the plugin appear in the search of the settings window, in Obsidian 1.13 and later
+- a notice, shown once per vault to those who come from versions 4.0.0 to 6.0.0: the plugin does its work again and does not need other plugins
+
 ## 7.2.1
 
 ### Fixed
