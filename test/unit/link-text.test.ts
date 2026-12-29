@@ -54,6 +54,7 @@ describe('link text', () => {
     expect(convert(String.raw`[a \[b\]](n.md)`, 'n')).toBeNull();
     expect(convert('[![](i.png)](n.md)', 'n')).toBeNull();
     expect(convert('[a](n.md)', 'n#1')).toBeNull();
+    expect(convert(String.raw`[\`C:\_tmp\`](n.md)`.replaceAll('\\`', '`'), 'n')).toBeNull();
     expect(convert(String.raw`[snake\_case \* x](n.md)`, 'n')).toBe('[[n|snake_case * x]]');
   });
 

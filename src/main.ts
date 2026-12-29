@@ -6,7 +6,7 @@ import { fixBrokenLinks } from './broken-links.ts';
 import { collectAttachments, collectWithReview, moveToProperFolder } from './collect.ts';
 import { Context } from './context.ts';
 import { convertLinks } from './convert.ts';
-import { handleDeletion, watchRenames } from './file-events.ts';
+import { handleDeletion, watchFiles } from './file-events.ts';
 import { deleteEmptyFolders } from './folders.ts';
 import { askConfirmation, showWarning } from './modals.ts';
 import { fixIncompatibleNames } from './names.ts';
@@ -18,6 +18,9 @@ import { Settings } from './settings.ts';
 import { deleteUnusedAttachments } from './unused.ts';
 
 const AUTOMATIC_COLLECT_DELAY = 1000;
+/** Obsidian saves an edit within seconds, and a pasted file may take longer. */
+const INPUT_MEMORY = 30_000;
+const INPUT_EVENTS = ['drop', 'input', 'keydown', 'paste'] as const;
 
 const CONVERSIONS: readonly { conversion: Conversion; id: string; name: string }[] = [
   { conversion: { isEmbed: false, kind: 'to-markdown' }, id: 'replace-all-wikilinks-with-markdown-links', name: 'Replace all wikilinks with Markdown links' },
@@ -35,6 +38,8 @@ const WIKI_CONVERSIONS: typeof CONVERSIONS = [
 export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
   private readonly collectTimers = new Map<string, number>();
   private context!: Context;
+  /** When the user last typed, pasted or dropped something while a note was active. Obsidian reports what a sync writes just like an edit. */
+  private readonly inputTimes = new WeakMap<TFile, number>();
 
   public override async onload(): Promise<void> {
     const saved: unknown = await this.loadData();
@@ -47,7 +52,7 @@ export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('files-menu', (menu, files) => {
       this.addMenuItems(menu, files);
     }));
-    this.register(watchRenames(this.context));
+    this.register(watchFiles(this.context));
     this.register(() => {
       this.context.isUnloaded = true;
       for (const timer of this.collectTimers.values()) {
@@ -65,7 +70,17 @@ export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
         this.context.deletedNames.add(file.name.toLowerCase());
       }));
       this.registerEvent(this.app.metadataCache.on('changed', (file) => {
-        this.collectLater(file);
+        if (Date.now() - (this.inputTimes.get(file) ?? 0) < INPUT_MEMORY) {
+          this.collectLater(file);
+        }
+      }));
+      const documents = new Set([activeDocument]);
+      this.app.workspace.iterateAllLeaves((leaf) => documents.add(leaf.view.containerEl.doc));
+      for (const document of documents) {
+        this.watchInput(document);
+      }
+      this.registerEvent(this.app.workspace.on('window-open', (_window, { document }) => {
+        this.watchInput(document);
       }));
       void this.showBackupWarning().then(() => showReturnNotice(this, this.context, saved));
     });
@@ -206,6 +221,17 @@ export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
     }
     await collectAttachments(this.context, this.getNotes(''));
     await deleteEmptyFolders(this.context);
+  }
+
+  private watchInput(document: Document): void {
+    for (const type of INPUT_EVENTS) {
+      this.registerDomEvent(document, type, () => {
+        const file = this.app.workspace.getActiveFile();
+        if (file) {
+          this.inputTimes.set(file, Date.now());
+        }
+      }, { capture: true });
+    }
   }
 
   private async saveSettings(): Promise<void> {

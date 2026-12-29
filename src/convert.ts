@@ -1,11 +1,11 @@
-import type { TFile } from 'obsidian';
+import type { App, TFile } from 'obsidian';
 
 import { Notice } from 'obsidian';
 
 import type { Context } from './context.ts';
 
-import { formatLinkText, type LinkText, parseLinkText, toMarkdownLink, toWikilink } from './link-text.ts';
-import { editRefs, getLinkPath, isInTable, type Ref, resolveRef } from './links.ts';
+import { decodePath, formatLinkText, type LinkText, parseLinkText, toMarkdownLink, toWikilink } from './link-text.ts';
+import { editRefs, getLinkPath, getRefs, isInTable, type Ref, resolveRef } from './links.ts';
 
 export interface Conversion {
   readonly isEmbed: boolean;
@@ -22,13 +22,17 @@ const TITLES: Record<Conversion['kind'], string> = {
 export async function convertLinks(context: Context, notes: readonly TFile[], conversion: Conversion): Promise<void> {
   const { app, settings } = context;
   let linkCount = 0;
+  let keptCount = 0;
+  const linkedHeadings = getLinkedHeadings(app);
   let noteCount = 0;
   await context.forEach(TITLES[conversion.kind], notes, async (note) => {
     // The links inside a drawing belong to the plugin that made it.
     if (note.extension !== 'md' || settings.isIgnored(note.path) || !settings.isNote(note.path)) {
       return;
     }
-    const count = await editRefs(app, note, (ref, _index, _refs, content) => {
+    let keptInNote = 0;
+    const headingLines = new Set((app.metadataCache.getFileCache(note)?.headings ?? []).filter(({ heading }) => linkedHeadings.has(getLetters(heading))).map(({ position }) => position.start.line + 1));
+    const convert = (ref: Ref, content: string): null | string => {
       const link = parseLinkText(ref.original);
       if (!link || ref.key !== null || ref.isEmbed !== conversion.isEmbed) {
         return null;
@@ -48,18 +52,43 @@ export async function convertLinks(context: Context, notes: readonly TFile[], co
       }
       const target = resolveRef(app, ref, note.path);
       return target && formatLinkText({ ...link, path: getLinkPath(app, { isWiki: link.isWiki, sourcePath: note.path, style: 'relative', target }) });
+    };
+    const count = await editRefs(app, note, (ref, index, _refs, content) => {
+      keptInNote = index === 0 ? 0 : keptInNote;
+      const newText = convert(ref, content);
+      if (newText === null || newText === ref.original || !headingLines.has(ref.line)) {
+        return newText;
+      }
+      keptInNote++;
+      return null;
     });
+    keptCount += keptInNote;
     if (count > 0) {
       linkCount += count;
       noteCount++;
     }
   });
   const what = conversion.isEmbed ? 'embeds' : 'links';
-  new Notice(linkCount === 0 ? `No ${what} had to be changed.` : `Changed ${what}: ${String(linkCount)} in ${String(noteCount)} notes.`);
+  const result = linkCount === 0 ? `No ${what} had to be changed.` : `Changed ${what}: ${String(linkCount)} in ${String(noteCount)} notes.`;
+  new Notice(keptCount === 0 ? result : `${result}\nLeft as they are, because they are in headings that other links lead to: ${String(keptCount)}`);
+}
+
+/** The headings that links lead to. Obsidian finds a heading by its text, where the path of a Markdown link counts too, so a converted link would break them. */
+function getLinkedHeadings(app: App): Set<string> {
+  return new Set(app.vault.getMarkdownFiles().flatMap((note) => getRefs(app.metadataCache.getFileCache(note)))
+    .flatMap((ref) => decodePath(parseLinkText(ref.original)?.subpath ?? '').split('#').map(getLetters)).filter((heading) => heading !== ''));
+}
+
+function getLetters(text: string): string {
+  return text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
 
 function getWikilink(context: Context, note: TFile, ref: Ref, link: LinkText, content: string): null | string {
   const { app } = context;
+  // `[[1](a.pdf)]` would become `[[[a.pdf|1]]]`, which Obsidian reads as a link to `[a.pdf`.
+  if (ref.range && content.charAt(ref.range.start - 1) === '[') {
+    return null;
+  }
   if (link.path === '') {
     return link.subpath === '' ? null : toWikilink(link, '', '', isInTable(app, ref, note, content));
   }

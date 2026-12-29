@@ -16,8 +16,8 @@ const CUSTOM_LOCATION_PLUGIN_ID = 'obsidian-custom-attachment-location';
 export interface CanvasContent {
   /** The files on cards, and the images behind groups. */
   readonly files: ReadonlySet<string>;
-  /** The text of the cards in lower case, or the whole canvas when it is damaged and cannot be parsed. */
-  readonly text: string;
+  /** The text of the cards in lower case, or the whole canvas when it is damaged and cannot be parsed. `null` when it cannot be read. */
+  readonly text: null | string;
 }
 
 interface CanvasNode {
@@ -40,7 +40,8 @@ export interface NoteMentions {
   /** The names at the end of the paths that `PlainPathSnapshot` can update. */
   readonly plainNames: ReadonlySet<string>;
   readonly size: number;
-  readonly text: string;
+  /** `null` when the file cannot be read. Then it may use anything. */
+  readonly text: null | string;
 }
 
 /** The folder the attachments of a note belong in, by Obsidian's `Default location for new attachments`. */
@@ -95,7 +96,7 @@ export async function getSourcePaths(context: Context, target: TFile): Promise<s
   const searchedName = getWrittenNames(target)[0].normalize('NFC').toLowerCase();
   for (const canvas of vault.getFiles().filter((file) => file.extension === 'canvas' && !result.has(file.path))) {
     const { files, text } = await readCanvas(context, canvas);
-    if (files.has(target.path) || text.includes(searchedName)) {
+    if (text === null || files.has(target.path) || text.includes(searchedName)) {
       result.add(canvas.path);
     }
   }
@@ -113,11 +114,11 @@ export async function getMentioningPaths(context: Context, target: TFile): Promi
   const { vault } = context.app;
   const mentions = await readMentions(context);
   const names = getWrittenNames(target).map((name) => name.normalize('NFC'));
-  return [...mentions].filter(([file, { text }]) => isMentioned(vault, names, target, file.path, text)).map(([file]) => file.path);
+  return [...mentions].filter(([file, { text }]) => text === null || isMentioned(vault, names, target, file.path, text)).map(([file]) => file.path);
 }
 
 /** Whether the note names the file in a way that nothing updates, so that the file cannot move along with the note. */
-export async function hasFixedMention(context: Context, note: TFile, target: TFile): Promise<boolean> {
+export async function hasFixedMention(context: Context, note: TFile, targets: readonly TFile[]): Promise<boolean> {
   const { vault } = context.app;
   if (note.extension !== 'md') {
     return false;
@@ -126,8 +127,8 @@ export async function hasFixedMention(context: Context, note: TFile, target: TFi
   const paths = findPlainPaths(content, false);
   const rest = getMentionText(replacePlainPaths(content, paths, paths.map(() => '')), false);
   // A path from the folder of the note stays right when both move.
-  return getWrittenNames(target).flatMap((name) => findMentionedPaths(rest, name.normalize('NFC')))
-    .some((path) => path.includes('/') && join(path) === target.path && join(dirname(note.path), path) !== target.path);
+  return targets.some((target) => getWrittenNames(target).flatMap((name) => findMentionedPaths(rest, name.normalize('NFC')))
+    .some((path) => path.includes('/') && join(path) === target.path && join(dirname(note.path), path) !== target.path));
 }
 
 function isMentioned(vault: Context['app']['vault'], names: readonly string[], target: TFile, sourcePath: string, text: string): boolean {
@@ -150,8 +151,13 @@ export async function readMentions(context: Context): Promise<Map<TFile, NoteMen
     await Promise.all(changed.slice(index, index + READ_BATCH_SIZE).map(async (file) => {
       const { mtime, size } = file.stat;
       const isBase = file.extension === 'base';
-      const content = await vault.cachedRead(file);
       const cache = metadataCache.getFileCache(file);
+      const content = await readOrNull(context, file);
+      if (content === null) {
+        // Not the time and size of the file, so that it is read again the next time.
+        context.mentions.set(file, { cache, mtime: -1, plainNames: new Set(), size: -1, text: null });
+        return;
+      }
       context.mentions.set(file, {
         cache,
         mtime,
@@ -277,7 +283,7 @@ export async function moveAll(context: Context, moves: readonly { readonly file:
   }
   const { vault } = context.app;
   const files = vault.getFiles().filter((file) => moves.some((move) => file === move.file || isInFolder(file.path, move.file.path)));
-  const snapshot = await LinkSnapshot.create(context.app, files, { newPaths: moves.map(({ newPath }) => newPath) });
+  const snapshot = await LinkSnapshot.create(context.app, files, { newPaths: moves.flatMap(({ newPath }) => [newPath, getFreePath(context, newPath)]) });
   const oldPaths = new Map(files.map((file) => [file, file.path]));
   const errors: unknown[] = [];
   for (const { file, newPath } of moves) {
@@ -342,13 +348,26 @@ export async function retarget(context: Context, note: TFile, from: TFile, to: T
   });
 }
 
+/** A file may be locked, or be in a cloud while the computer is offline. That must not stop the user from renaming other files. */
+async function readOrNull(context: Context, file: TFile): Promise<null | string> {
+  try {
+    return await context.app.vault.cachedRead(file);
+  } catch (error) {
+    console.warn(`Consistent Attachments and Links: ${file.path} cannot be read, so it may use any attachment.`, error);
+    return null;
+  }
+}
+
 async function readCanvas(context: Context, canvas: TFile): Promise<CanvasContent> {
   const { mtime, size } = canvas.stat;
   const known = context.canvases.get(canvas);
   if (known?.mtime === mtime && known.size === size) {
     return known.content;
   }
-  const text = await context.app.vault.cachedRead(canvas);
+  const text = await readOrNull(context, canvas);
+  if (text === null) {
+    return { files: new Set(), text: null };
+  }
   let content: CanvasContent;
   try {
     const nodes = text.trim() === '' ? [] : (JSON.parse(text) as { nodes?: CanvasNode[] }).nodes ?? [];

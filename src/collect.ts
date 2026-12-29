@@ -6,6 +6,8 @@ import type { Context } from './context.ts';
 
 import { canRetarget, ensureFolder, getAttachmentFolder, getFreePath, getItem, getItemSourcePaths, getLinkedAttachments, getMentioningPaths, getSourcePaths, isReport, moveAll, retarget } from './attachments.ts';
 import { cleanUpFolders } from './folders.ts';
+import { parseLinkText } from './link-text.ts';
+import { getRefs, isExactPath, resolveRef } from './links.ts';
 import { askSharedAttachment, chooseItems } from './modals.ts';
 import { dirname, isInFolder } from './paths.ts';
 
@@ -99,7 +101,7 @@ export async function collectAttachments(context: Context, notes: readonly TFile
         continue;
       }
       // When the folder contains the time, for example, it is a new one after every edit, and collecting would never end.
-      if (isAutomatic && context.collectedAutomatically.get(attachment) === note) {
+      if (isAutomatic && (context.collectedAutomatically.get(attachment) === note || !isLinkCertain(context, note, attachment))) {
         continue;
       }
 
@@ -252,6 +254,13 @@ export async function waitUntilUnused(context: Context, file: TFile): Promise<bo
     });
   }
   return false;
+}
+
+/** Whether a link names the attachment by its name or its exact path. Otherwise the right file may not have arrived from a sync yet, and this is a namesake. */
+function isLinkCertain(context: Context, note: TFile, attachment: TFile): boolean {
+  const { app } = context;
+  const paths = getRefs(app.metadataCache.getFileCache(note)).filter((ref) => resolveRef(app, ref, note.path) === attachment).map((ref) => parseLinkText(ref.original)?.path ?? ref.link);
+  return paths.length === 0 || paths.some((path) => !path.includes('/') || isExactPath(app, path, note.path, attachment));
 }
 
 /** The attachments of a note, or nothing when the note is not one to collect for. */

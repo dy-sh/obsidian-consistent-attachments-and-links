@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 7.5.1
+
+### Changed
+
+- `Delete unused attachments with note` acts only when you delete the note in this Obsidian. A sync deletes a note also when it was only moved on another device, and its attachments could be deleted on all devices
+- `Collect attachments automatically` acts only on the notes that you edit yourself, not on those that a sync writes, because their attachments may not have arrived yet
+
+### Fixed
+
+- links could lead to another file with the same name after a file was renamed or moved, or after paths were converted to relative ones. When Obsidian would take a path for one from the root of the vault, the plugin now writes `./note.md`
+- when one of several files could not be moved, the notes that did move were left without their attachments
+- one note that cannot be read, such as a file in a cloud while offline, no longer keeps other files from being renamed
+- paths in HTML and properties were not updated when a folder moved into another one and kept its name
+- replacing Markdown links with wikilinks broke links inside brackets, such as `[[1](scan.pdf)]`, and lost backslashes in code
+- converting links in a heading broke the links that lead to this heading. Such links in headings now stay as they are
+- an edit made on a line with a link around an image, while that image was being moved, could be undone
+- moving very many notes at once took longer than in 7.4.0, and long commands made Obsidian stutter
+
 ## 7.5.0
 
 ### Added

@@ -36,6 +36,7 @@ This happens by itself, when you move, rename or delete notes in Obsidian.
 - **Links** are updated without a question, in notes, properties and canvases. A relative link stays relative, and a wikilink stays a wikilink.
 - **HTML, bases and plain properties**: paths in `<img src="image.png">`, `cover: image.png` and `file.inFolder("Folder")` are updated when you rename or move the file. The plugin itself leaves such files in place when it collects attachments or moves them with a note.
 - **Code blocks**, `srcset`, styles and references such as `[id]: image.png`: the plugin does not change paths there, so it leaves the files in place too. If you move such a file yourself, correct the path.
+- **Folders with `#` in the name**: Obsidian takes what follows a `#` for a heading. When another file has the same name, a link to a file in such a folder may not work, so it is better not to use `#` in names. `Fix incompatible names` finds them.
 - **A file is never replaced.** When the destination has another file with the same name, the moved one gets a new name.
 - **Deleting a note** deletes only the attachments that no other note, canvas or base uses. They go where Obsidian is set to put deleted files.
 - **Folders** that attachments or a deleted note left empty are deleted, unless you choose to keep them.
@@ -85,13 +86,13 @@ Each section lists up to 1,000 links.
 
 ### Deleting
 
-- `Delete unused attachments with note` (off)
+- `Delete unused attachments with note` (off): when you delete a note in this Obsidian. When a sync or another program deletes it, the attachments stay
 - `Ask before deleting attachments` (off): shows the list of the unused attachments first
 - `Empty folder behavior`: keep, delete, or delete with empty parents (default)
 
 ### Collecting attachments
 
-- `Collect attachments automatically` (off): after each edit of a note
+- `Collect attachments automatically` (off): after you edit a note. Changes that a sync brings do not count
 - `Attachment used by several notes`: skip, move, copy, ask, or stop. There is one setting for collecting and one for `Move attachment to proper folder`.
 - `Shared attachment folders`: attachments there belong to all notes. They are never collected, moved or deleted with a note, and the report does not call them misplaced.
 - `Attachments that are never collected`

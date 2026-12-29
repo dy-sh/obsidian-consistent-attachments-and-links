@@ -80,7 +80,8 @@ describe('moving notes in the interface', () => {
     await harness.run(`const add = app.plugins.enabledPlugins; add.add('obsidian-custom-attachment-location'); window.asked = 0;
       app.fileManager.getAvailablePathForAttachment = async (name) => 'time/' + (++window.asked) + '/' + name;`);
     await h.set({ shouldCollectAttachmentsAutomatically: true });
-    await harness.run(`await app.vault.modify(app.vault.getFileByPath('6/n6.md'), '![](assets/i.png) edited')`);
+    await h.open('6/n6.md');
+    await harness.run(`document.dispatchEvent(new KeyboardEvent('keydown')); await app.vault.modify(app.vault.getFileByPath('6/n6.md'), '![](assets/i.png) edited')`);
     await h.wait(7000);
     expect(await harness.run<number>('return window.asked')).toBeLessThan(4);
     expect((await h.list('time')).length).toBe(1);

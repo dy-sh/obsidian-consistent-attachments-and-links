@@ -71,12 +71,17 @@ export function toMarkdownLink(link: LinkText, path: string, displayText: string
     path,
     // A space or a `)` would end the link.
     subpath: encodePath(link.subpath),
-    text: raw.replace(/\\?[[\]]/g, (match) => match.startsWith('\\') ? match : `\\${match}`)
+    // A single backslash at the end would escape the bracket that ends the text.
+    text: raw.replace(/\\?[[\]]/g, (match) => match.startsWith('\\') ? match : `\\${match}`).replace(/\\+$/, (match) => match.length % 2 === 0 ? match : `${match}\\`)
   });
 }
 
 /** Turns a Markdown link into a wikilink, or returns `null` when a wikilink cannot say the same. `name` is what Obsidian shows for a wikilink without a text. */
 export function toWikilink(link: LinkText, path: string, name: string, isInTable: boolean): null | string {
+  // In code, a backslash is a part of the text.
+  if (link.text?.includes('`') === true && link.text.includes('\\')) {
+    return null;
+  }
   const text = (link.text ?? '').replace(/\\([!-/:-@[-`{-~])/g, '$1');
   const subpath = decodePath(link.subpath);
   if (link.title !== '' || /[[\]|\n]/.test(text) || /[[\]|#^]/.test(path) || /[[\]|\n]/.test(subpath)) {

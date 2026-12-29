@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -25,6 +25,12 @@ beforeAll(async () => {
       '2/assets/own2.png': 'x',
       '3/n.md': '![[own3.png]]',
       '3/assets/own3.png': 'x',
+      'away/n.md': '![](../store/away.png)',
+      'away/n2.md': '![](../store/away2.png)',
+      'store/away.png': 'x',
+      'store/away2.png': 'x',
+      'sync/n.md': 'x',
+      'home/assets/image.png': 'other',
       '4/n.md': 'x',
       '4x/late.png': 'x',
       '5/a.png': 'one',
@@ -71,11 +77,39 @@ describe('events', () => {
 
   it('collects automatically after an edit, once', async () => {
     await h.set({ shouldCollectAttachmentsAutomatically: true });
-    await harness.run('await app.vault.modify(app.vault.getFileByPath("4/n.md"), "![[4x/late.png]]")');
+    await h.open('4/n.md');
+    await harness.run(`document.dispatchEvent(new KeyboardEvent('keydown')); await app.vault.modify(app.vault.getFileByPath("4/n.md"), "![[4x/late.png]]")`);
     await h.wait(4000);
     expect(await h.list('4')).toEqual(['4/assets/late.png', '4/n.md']);
     expect(await harness.run('return app.metadataCache.resolvedLinks["4/n.md"]')).toEqual({ '4/assets/late.png': 1 });
     await h.set({ shouldCollectAttachmentsAutomatically: false });
+  });
+
+  it('does not collect what a sync writes, or a namesake of a file that has not arrived', async () => {
+    await h.set({ shouldCollectAttachmentsAutomatically: true });
+    writeFileSync(join(harness.vaultPath, 'sync/n.md'), '![](../home/assets/image.png)');
+    await h.wait(4000);
+    expect(await h.list('home')).toEqual(['home/assets/image.png']);
+    await h.open('sync/n.md');
+    await harness.run(`document.dispatchEvent(new KeyboardEvent('keydown')); await app.vault.modify(app.vault.getFileByPath("sync/n.md"), "![](assets/image.png)")`);
+    await h.wait(4000);
+    expect(await h.list('home')).toEqual(['home/assets/image.png']);
+    await h.set({ shouldCollectAttachmentsAutomatically: false });
+  });
+
+  it('keeps the attachments of a note that a sync deleted', async () => {
+    rmSync(join(harness.vaultPath, 'away/n.md'));
+    await harness.run('await app.vault.delete(app.vault.getFileByPath("away/n2.md"))');
+    await h.wait(DELETION_TIME + 1000);
+    expect(await h.list('away')).toEqual([]);
+    expect(await h.list('store')).toEqual(['store/away.png', 'store/away2.png']);
+  });
+
+  it('deletes the attachments of the notes in a deleted folder', async () => {
+    await harness.run(`await app.vault.createFolder('gone'); await app.vault.create('gone/n.md', '![](../store/away.png)'); await new Promise((r) => setTimeout(r, 1000));
+      await app.fileManager.trashFile(app.vault.getFolderByPath('gone'));`);
+    await h.wait(DELETION_TIME);
+    expect(await h.list('store')).toEqual(['store/away2.png']);
   });
 
   it('renames an attachment used by a full-path wikilink', async () => {

@@ -13,6 +13,8 @@ declare module 'obsidian' {
     readonly inProgressUpdates?: null | unknown[];
     /** Runs a callback that renames files, then updates the links to them. Every rename in the app goes through here. */
     runAsyncLinkUpdate(callback: (updates: unknown) => Promise<void>): Promise<void>;
+    /** Writes the new links into the notes with `vault.process`. `runAsyncLinkUpdate` calls it after the callbacks. */
+    updateAllLinks(updates: unknown): Promise<void>;
   }
 
   interface MetadataCache {

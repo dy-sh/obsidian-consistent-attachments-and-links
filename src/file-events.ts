@@ -6,9 +6,10 @@ import type { Context } from './context.ts';
 
 import { getAttachmentFolder, getItem, getItemSourcePaths, getLinkedAttachments, hasFixedMention, hasSameContent, isUnused, moveAll, retarget } from './attachments.ts';
 import { waitUntilUnused } from './collect.ts';
+import { retryWhileBusy } from './context.ts';
 import { cleanUpFolders } from './folders.ts';
 import { parseLinkText } from './link-text.ts';
-import { getExactTarget, getRefs, isExactPath, LinkSnapshot, type FragileNote, resolveRef, sleep } from './links.ts';
+import { type CoveredLinks, type FragileNote, getExactTarget, getRefs, isExactPath, LinkSnapshot, recordLinkWrite, resolveRef, sleep } from './links.ts';
 import { chooseItems } from './modals.ts';
 import { dirname, isInFolder } from './paths.ts';
 import { PlainPathSnapshot } from './plain-path-snapshot.ts';
@@ -27,17 +28,22 @@ export function isHandledElsewhere(context: Context): boolean {
 /**
  * Wraps the two methods that every rename and move goes through. `fileManager.renameFile` is not enough: dragging files,
  * `Move file to…` and moving several files call `runAsyncLinkUpdate` and `vault.rename` themselves, and some plugins call
- * `vault.rename` alone. Returns a function that removes the wrappers.
+ * `vault.rename` alone. `trashFile` is what every command of Obsidian that deletes files calls, and what a sync does not.
+ * Returns a function that removes the wrappers.
  */
-export function watchRenames(context: Context): () => void {
+export function watchFiles(context: Context): () => void {
   const { fileManager, vault } = context.app;
   // Other plugins may wrap the same methods later. Then the wrappers stay in the chain, and only pass calls through.
   /* eslint-disable @typescript-eslint/unbound-method -- Called with their objects below. */
   const originalGetConfig = vault.getConfig;
+  const originalProcess = vault.process;
   const originalRename = vault.rename;
   const originalRunAsyncLinkUpdate = fileManager.runAsyncLinkUpdate;
+  const originalTrashFile = fileManager.trashFile;
+  const originalUpdateAllLinks = fileManager.updateAllLinks;
   /* eslint-enable @typescript-eslint/unbound-method -- The methods above are the only ones taken from their objects. */
   let isActive = true;
+  let linkUpdateCount = 0;
   let session: null | RenameSession = null;
 
   // Obsidian joins calls made while the callbacks run. Waiting in the queue then would block both forever.
@@ -61,8 +67,9 @@ export function watchRenames(context: Context): () => void {
       } finally {
         session = null;
         current.allowQuestions();
+        // Also when one of the files could not be moved, because the others were.
+        await current.finish();
       }
-      await current.finish();
     });
   };
 
@@ -88,8 +95,42 @@ export function watchRenames(context: Context): () => void {
     return key === 'alwaysUpdateLinks' && isActive && context.silentUpdateCount > 0 ? true : originalGetConfig.call(vault, key);
   };
 
+  const process: typeof originalProcess = function processAndRecord(file, change, options) {
+    const record: typeof change = (content) => {
+      const newContent = change(content);
+      recordLinkWrite(file, content, newContent);
+      return newContent;
+    };
+    return originalProcess.call(vault, file, isActive && linkUpdateCount > 0 ? record : change, options);
+  };
+
+  const updateAllLinks: typeof originalUpdateAllLinks = async function updateAllLinksAndRecord(updates) {
+    linkUpdateCount++;
+    try {
+      await originalUpdateAllLinks.call(fileManager, updates);
+    } finally {
+      linkUpdateCount--;
+    }
+  };
+
+  const trashFile: typeof originalTrashFile = async function trashFileAndRemember(file) {
+    const { path } = file;
+    if (isActive) {
+      context.rememberDeletion(path);
+    }
+    // Obsidian returns more than its typings say.
+    const result = await originalTrashFile.call(fileManager, file);
+    if (isActive) {
+      context.rememberDeletion(path);
+    }
+    return result;
+  };
+
   fileManager.runAsyncLinkUpdate = runAsyncLinkUpdate;
+  fileManager.trashFile = trashFile;
   vault.getConfig = getConfig;
+  vault.process = process;
+  fileManager.updateAllLinks = updateAllLinks;
   vault.rename = rename;
 
   return () => {
@@ -97,8 +138,17 @@ export function watchRenames(context: Context): () => void {
     if (fileManager.runAsyncLinkUpdate === runAsyncLinkUpdate) {
       fileManager.runAsyncLinkUpdate = originalRunAsyncLinkUpdate;
     }
+    if (fileManager.trashFile === trashFile) {
+      fileManager.trashFile = originalTrashFile;
+    }
     if (vault.getConfig === getConfig) {
       vault.getConfig = originalGetConfig;
+    }
+    if (fileManager.updateAllLinks === updateAllLinks) {
+      fileManager.updateAllLinks = originalUpdateAllLinks;
+    }
+    if (vault.process === process) {
+      vault.process = originalProcess;
     }
     if (vault.rename === rename) {
       vault.rename = originalRename;
@@ -110,7 +160,8 @@ export function watchRenames(context: Context): () => void {
 export async function handleDeletion(context: Context, note: TFile, cache: CachedMetadata | null): Promise<void> {
   const { app, settings } = context;
   const { path } = note;
-  if (isHandledElsewhere(context) || settings.isIgnored(path) || !settings.isNote(path)) {
+  // A sync deletes a note that was moved on another device, and brings it back at the new path later, maybe much later.
+  if (!context.isDeletedHere(path) || isHandledElsewhere(context) || settings.isIgnored(path) || !settings.isNote(path)) {
     return;
   }
   /** Whether the link is a path that leads to the file from the note, from the root of the vault, or not at all. */
@@ -213,6 +264,7 @@ class RenameSession {
   private readonly context: Context;
   private isClosed = false;
   private isSilent = false;
+  private readonly covered: CoveredLinks = new Map();
   private readonly fragileNotes = new Map<TFile, FragileNote>();
   private readonly pending = new Set<Promise<void>>();
   private readonly renames: Rename[] = [];
@@ -282,14 +334,13 @@ class RenameSession {
     const isNote = file instanceof TFile && settings.isNote(oldPath);
     const files = file instanceof TFile ? [file] : app.vault.getFiles().filter((other) => isInFolder(other.path, oldPath));
     const attachments = isNote && shouldMoveAttachmentsWithNote ? await getOwnAttachments(this.context, file) : [];
-    const { fragileNotes } = this;
-    const earlier = this.renames.flatMap(({ attachmentSnapshot, snapshot }) => [attachmentSnapshot, snapshot]).filter((known) => known !== null);
+    const { covered, fragileNotes } = this;
     const ownFiles = attachments.flatMap((attachment) => attachment.files);
-    const snapshot = shouldUpdateLinks ? await LinkSnapshot.create(app, files, { earlier, fragileNotes, newPaths: [newPath] }) : null;
+    const snapshot = shouldUpdateLinks ? await LinkSnapshot.create(app, files, { covered, fragileNotes, newPaths: [newPath] }) : null;
     const rename: Rename = {
       attachments,
       // The links to the attachments must stay right even when the user does not want other links updated.
-      attachmentSnapshot: attachments.length > 0 ? await LinkSnapshot.create(app, ownFiles, { earlier, fragileNotes, newPaths: [newPath] }) : null,
+      attachmentSnapshot: attachments.length > 0 ? await LinkSnapshot.create(app, ownFiles, { covered, fragileNotes, newPaths: shouldUpdateLinks ? [newPath] : [] }) : null,
       file,
       isNote,
       oldFolder: dirname(oldPath),
@@ -301,7 +352,7 @@ class RenameSession {
       this.isSilent = true;
       this.context.silentUpdateCount++;
     }
-    await run();
+    await retryWhileBusy(run);
     this.renames.push(rename);
   }
 }
@@ -341,7 +392,7 @@ async function getOwnAttachments(context: Context, note: TFile): Promise<OwnAtta
     }
     seen.add(file);
     if (settings.isIgnored(file.path) || settings.isShared(file.path) || isInFolder(note.path, file.path) || (await getItemSourcePaths(context, unit)).some((source) => source !== note.path)
-      || await hasFixedMention(context, note, attachment)) {
+      || await hasFixedMention(context, note, files)) {
       continue;
     }
     const attachmentFolder = await getAttachmentFolder(context, note.path, attachment.name);

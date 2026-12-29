@@ -144,10 +144,10 @@ describe('links that are hard to rewrite', () => {
     await harness.run(`const { vault } = app; const original = vault.process; let isTyped = false;
       vault.process = async function (file, change) {
         const result = await original.call(this, file, change);
-        if (!isTyped && file.path === 'edit/n.md') { isTyped = true; await original.call(this, file, (text) => text.split('\\n').map((line, index) => index === 0 ? line + ' typed' : line).join('\\n')); }
+        if (!isTyped && file.path === 'edit/n.md') { isTyped = true; const text = await vault.read(file); await vault.modify(file, text.split('\\n').map((line, index) => index === 0 ? line + ' typed' : line).join('\\n')); }
         return result;
       };
-      try { await app.fileManager.renameFile(vault.getFileByPath('edit/b.png'), 'edit/long name.png'); } finally { delete vault.process; }`);
+      try { await app.fileManager.renameFile(vault.getFileByPath('edit/b.png'), 'edit/long name.png'); } finally { vault.process = original; }`);
     await h.wait(500);
     expect(await h.read('edit/n.md')).toContain(' typed');
   });

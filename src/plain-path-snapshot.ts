@@ -9,7 +9,8 @@ import { basename, dirname, isInFolder, join, relativePath } from './paths.ts';
 import { decodePlainPath, encodePlainPath, findPlainPaths, type PlainPath, replacePlainPaths } from './plain-paths.ts';
 
 interface ExpectedPath {
-  readonly style: 'absolute' | 'name' | 'relative';
+  /** `ending`: Obsidian finds the file by the end of its path, and other programs do not find it. */
+  readonly style: 'absolute' | 'ending' | 'name' | 'relative';
   readonly target: TAbstractFile;
   /** As it was written before the move. */
   readonly text: string;
@@ -86,7 +87,8 @@ export class PlainPathSnapshot {
     const relative = relativePath(dirname(source.path), target.path);
     const isShort = path.kind === 'base-file' && !/\.md$/i.test(path.text);
     const absolute = isShort ? target.path.replace(/\.md$/i, '') : target.path;
-    const newPath = { absolute: `${path.text.startsWith('/') ? '/' : ''}${absolute}`, name: target.name, relative: path.text.startsWith('./') ? `./${relative}` : relative }[style];
+    const fromRoot = `${path.text.startsWith('/') ? '/' : ''}${absolute}`;
+    const newPath = { absolute: fromRoot, ending: fromRoot, name: target.name, relative: path.text.startsWith('./') ? `./${relative}` : relative }[style];
     const newText = encodePlainPath(newPath, path);
     const isRight = newText !== null && resolvePlainPath(this.app, { ...path, text: newText }, source.path)?.target === target;
     // The name alone may lead to a namesake now.
@@ -112,5 +114,5 @@ function resolvePlainPath(app: App, path: PlainPath, sourcePath: string): null |
     return { style: 'relative', target: relative };
   }
   const found = isExplicit ? null : app.metadataCache.getFirstLinkpathDest(text, sourcePath);
-  return found?.name.toLowerCase() === basename(text).toLowerCase() ? { style: text.includes('/') ? 'absolute' : 'name', target: found } : null;
+  return found?.name.toLowerCase() === basename(text).toLowerCase() ? { style: text.includes('/') ? 'ending' : 'name', target: found } : null;
 }

@@ -7,6 +7,7 @@ An Obsidian plugin. Users trust it with files that they cannot replace, so not l
 - The only packages are the ones in `devDependencies`: `obsidian` for types, and the tools. Do not add runtime dependencies or libraries of helpers for Obsidian.
 - Everything that renames files or edits links runs in `Context.enqueue`. Obsidian updates links by remembered positions without checking the text, so an edit at the same moment garbles notes. `test/obsidian/moving.test.ts` has a test for it.
 - To notice moves, wrap `runAsyncLinkUpdate` and `vault.rename`, not `fileManager.renameFile`: dragging and `Move file to...` do not call it. `test/obsidian/interface.test.ts` moves files the way users do.
+- A sync looks like a user: it deletes a note that was moved on another device and brings it back later, and Obsidian reports what it writes as edits. So act only on deletions that go through `fileManager.trashFile` and on edits that follow the user's input.
 - Edit links only through `editRefs`, which checks the text before it writes.
 - Move and delete files with `Context.move` and `Context.trash`: they try again while another program holds the file. Never replace a file. When it is unclear whether an attachment is used, keep it.
 - Ask `getSourcePaths` who uses a file. `metadataCache.resolvedLinks` alone misses canvases in older versions of Obsidian.

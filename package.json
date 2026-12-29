@@ -1,6 +1,6 @@
 {
   "name": "consistent-attachments-and-links",
-  "version": "7.5.0",
+  "version": "7.5.1",
   "private": true,
   "description": "Keeps attachments and links in an Obsidian vault consistent",
   "homepage": "https://github.com/dy-sh/obsidian-consistent-attachments-and-links#readme",

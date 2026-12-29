@@ -7,14 +7,18 @@ import type { CanvasContent, NoteMentions } from './attachments.ts';
 import type { Settings } from './settings.ts';
 
 import { sleep } from './links.ts';
+import { isInFolder } from './paths.ts';
 
 const BUSY_RETRY_COUNT = 15;
 const BUSY_RETRY_DELAY = 200;
 const PROGRESS_DELAY = 500;
+/** Obsidian must stay usable during long work. */
 const YIELD_INTERVAL = 50;
+/** Obsidian tells about a deletion a moment after it. */
+const DELETION_MEMORY = 60_000;
 
 /** Windows refuses to move a file while another program, such as an antivirus or a sync client, reads it. */
-async function retryWhileBusy(action: () => Promise<unknown>): Promise<void> {
+export async function retryWhileBusy(action: () => Promise<unknown>): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
       await action();
@@ -36,6 +40,8 @@ export class Context {
   public readonly collectedAutomatically = new WeakMap<TFile, TFile>();
   /** The names of files that were deleted since the start. A link to one of them may now lead to a namesake. */
   public readonly deletedNames = new Set<string>();
+  /** Files and folders that were deleted in this Obsidian, and when. Other deletions come from a sync, which deletes a note also when it was moved. */
+  private readonly deletedHere = new Map<string, number>();
   /** The parts of notes that may name files without links. */
   public readonly mentions = new WeakMap<TFile, NoteMentions>();
   /** Canvases that were read, by the time and size of the file. */
@@ -89,6 +95,20 @@ export class Context {
     await retryWhileBusy(() => this.app.fileManager.trashFile(file));
   }
 
+  public rememberDeletion(path: string): void {
+    for (const [other, time] of this.deletedHere) {
+      if (Date.now() - time > DELETION_MEMORY) {
+        this.deletedHere.delete(other);
+      }
+    }
+    this.deletedHere.set(path, Date.now());
+  }
+
+  /** Whether the file was deleted in this Obsidian a moment ago, alone or with its folder. */
+  public isDeletedHere(path: string): boolean {
+    return [...this.deletedHere].some(([deleted, time]) => Date.now() - time <= DELETION_MEMORY && (path === deleted || isInFolder(path, deleted)));
+  }
+
   public async withSilentUpdate(action: () => Promise<void>): Promise<void> {
     this.silentUpdateCount++;
     try {
@@ -103,6 +123,7 @@ export class Context {
     const start = Date.now();
     let notice: Notice | null = null;
     let failedCount = 0;
+    let lastYield = start;
     for (const [index, item] of items.entries()) {
       if (this.isUnloaded) {
         break;
@@ -112,8 +133,9 @@ export class Context {
         notice ??= new Notice(message, 0);
         notice.setMessage(message);
       }
-      if (index % YIELD_INTERVAL === YIELD_INTERVAL - 1) {
+      if (Date.now() - lastYield > YIELD_INTERVAL) {
         await sleep(0);
+        lastYield = Date.now();
       }
       try {
         await handle(item);

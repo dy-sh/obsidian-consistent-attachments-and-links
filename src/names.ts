@@ -6,7 +6,7 @@ import { getFreePath } from './attachments.ts';
 import { LinkSnapshot } from './links.ts';
 import { chooseItems } from './modals.ts';
 import { findNameProblems, findUnicodeTwins, type NameProblem } from './name-rules.ts';
-import { basename, dirname, isInFolder } from './paths.ts';
+import { basename, dirname } from './paths.ts';
 import { PlainPathSnapshot } from './plain-path-snapshot.ts';
 
 interface Item {
@@ -58,7 +58,9 @@ export async function fixIncompatibleNames(context: Context): Promise<void> {
     title: 'Fix incompatible names'
   });
   let count = 0;
-  const files = app.vault.getFiles().filter((other) => chosen.some(({ item }) => other === item.file || isInFolder(other.path, item.path)));
+  const chosenPaths = new Set(chosen.map(({ item }) => item.path));
+  const isChosen = (path: string): boolean => path !== '' && (chosenPaths.has(path) || isChosen(dirname(path)));
+  const files = app.vault.getFiles().filter((other) => isChosen(other.path));
   const snapshot = await LinkSnapshot.create(app, files, { isThorough: true, newPaths: chosen.map(({ newName }) => newName) });
   const plainPaths = await PlainPathSnapshot.create(context, chosen.map(({ item }) => item.file));
   await context.forEach('Renaming:', chosen, async ({ item: { file }, newName }) => {
