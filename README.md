@@ -34,7 +34,7 @@ This happens by itself, when you move, rename or delete notes in Obsidian.
 
 - **Moving a note** moves the attachments that only this note uses and that are in its folder or in its attachment folder. An attachment that another note, a canvas or a base uses stays where it is, and the link to it is updated.
 - **Links** are updated without a question, in notes, properties and canvases. A relative link stays relative, and a wikilink stays a wikilink.
-- **HTML and bases**: the plugin does not change paths in HTML, such as `<img src="image.png">`, or in bases. An attachment that they name is not collected, and it does not move with another note.
+- **HTML, bases and plain properties**: the plugin does not change paths in HTML, such as `<img src="image.png">`, in bases, or in properties without a link, such as `cover: image.png`. An attachment that they name is not collected, and it does not move with another note.
 - **A file is never replaced.** When the destination has another file with the same name, the moved one gets a new name.
 - **Deleting a note** deletes only the attachments that no other note, canvas or base uses. They go where Obsidian is set to put deleted files.
 - **Folders** that attachments or a deleted note left empty are deleted, unless you choose to keep them.

@@ -15,9 +15,16 @@ describe('names of files outside links', () => {
     ['<div style="background: url(x/i.png)">', 'x/i.png'],
     ['<img data-src="i.png">', 'i.png'],
     ['```base\nfilters: file.hasLink("b/i.png")\n```', 'b/i.png'],
-    ['> ~~~ base\n> x: "i.png"', 'i.png']
+    ['> ~~~ base\n> x: "i.png"', 'i.png'],
+    ['---\ncover: a/i.png\n---\ntext', 'a/i.png'],
+    ['---\r\nimages:\r\n  - "b/i.png"\r\n---\r\ntext', 'b/i.png']
   ])('finds the file in %s', (content, path) => {
     expect(find(content, 'i.png')).toEqual([path]);
+  });
+
+  it('finds files in lists and nested properties', () => {
+    expect(find('---\na:\n  - b/i.png\n  - src: c/i.png\n---\n', 'i.png')).toEqual(['b/i.png', 'c/i.png']);
+    expect(find('---\na: [x.png, d/i.png]\n---\n', 'i.png')).toHaveLength(1);
   });
 
   it('decodes paths', () => {
@@ -39,6 +46,9 @@ describe('names of files outside links', () => {
   });
 
   it('does not take other text for a use', () => {
+    expect(find('---\ncover: "[[i.png]]"\nimage: "![x](a/i.png)"\n---\n', 'i.png')).toEqual([]);
+    expect(find('---\ntitle: x\n---\ncover: i.png', 'i.png')).toEqual([]);
+    expect(find('text\n---\ncover: i.png\n---', 'i.png')).toEqual([]);
     expect(find('i.png ![](i.png) [[i.png]] `i.png`', 'i.png')).toEqual([]);
     expect(find('<img src="my-i.png">', 'i.png')).toEqual([]);
     expect(find('```js\nconst name = 1; // i.png\n```', 'i.png')).toEqual([]);

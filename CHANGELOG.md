@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 7.3.2
+
+### Fixed
+
+- an attachment that a property names without a link, such as `cover: image.png`, is no longer deleted or moved with another note that uses it, and it is not collected
+
 ## 7.3.1
 
 ### Fixed

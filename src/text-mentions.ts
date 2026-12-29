@@ -1,10 +1,15 @@
 /**
- * Obsidian does not index files that are named in HTML, such as `<img src="…">`, or in Bases. These functions find such
- * names in the text. They would rather find too much: then a file is kept in place, and nothing breaks.
+ * Obsidian does not index files that are named in HTML, such as `<img src="…">`, in Bases, or in properties without a
+ * link, such as `cover: image.png`. These functions find such names in the text. They would rather find too much: then a file is kept in place, and nothing breaks.
  */
 
 const ATTRIBUTES = /\b(?:background|data|href|poster|src|srcset|style)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/gi;
 const BASE_BLOCKS = /^[ \t>]*(`{3,}|~{3,})[ \t]*base\b[\s\S]*?(?:^[ \t>]*\1|$(?![\s\S]))/gm;
+const FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+/** Obsidian knows these, and updates them. */
+const PROPERTY_LINKS = /!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\((?:<[^>\n]*>|[^)\n]*)\)/g;
+/** What comes before the value: `cover: ` or `  - `. */
+const PROPERTY_KEYS = /^[ \t]*(?:-[ \t]+)*(?:[^:\n"']+:[ \t]+)?/gm;
 const NAMED_ENTITIES: Readonly<Record<string, string>> = { amp: '&', apos: '\'', gt: '>', lt: '<', nbsp: '\u00A0', quot: '"' };
 const PATH_DELIMITERS = /["'`=([|\n]/;
 
@@ -12,9 +17,9 @@ const PATH_DELIMITERS = /["'`=([|\n]/;
 export function getMentionText(content: string, isBase: boolean): string {
   const parts = isBase
     ? [content]
-    : [...[...content.matchAll(ATTRIBUTES)].map((match) => match[1] ?? ''), ...[...content.matchAll(BASE_BLOCKS)].map((match) => match[0])];
+    : [(FRONTMATTER.exec(content)?.[1] ?? '').replace(PROPERTY_LINKS, '').replace(PROPERTY_KEYS, ''), ...[...content.matchAll(ATTRIBUTES)].map((match) => match[1] ?? ''), ...[...content.matchAll(BASE_BLOCKS)].map((match) => match[0])];
   // An image written into the note itself can take megabytes and names no file.
-  const text = parts.filter((part) => !/^["']?data:/i.test(part)).join('\n').normalize('NFC');
+  const text = parts.filter((part) => part !== '' && !/^["']?data:/i.test(part)).join('\n').normalize('NFC');
   const decoded = decode(text);
   return decoded === text ? text : `${text}\n${decoded}`;
 }

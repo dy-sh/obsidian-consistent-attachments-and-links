@@ -86,7 +86,7 @@ export async function collectAttachments(context: Context, notes: readonly TFile
 
   if (!isAutomatic) {
     const result = movedCount === 0 ? 'No attachments had to be moved.' : `Attachments collected: ${String(movedCount)}`;
-    new Notice(kept.size === 0 ? result : `${result}\nLeft in place, because HTML or a base uses them: ${String(kept.size)}`);
+    new Notice(kept.size === 0 ? result : `${result}\nLeft in place, because HTML, a base or the text of a property names them: ${String(kept.size)}`);
   }
 }
 
@@ -106,7 +106,7 @@ export async function moveToProperFolder(context: Context, attachments: readonly
     }
     const [mentioningPath] = await getMentioningPaths(context, attachment);
     if (mentioningPath !== undefined) {
-      new Notice(`${attachment.path} is used in HTML or a base in ${mentioningPath}, so it stays where it is.`);
+      new Notice(`${attachment.path} is named in HTML, a base or the text of a property in ${mentioningPath}, so it stays where it is.`);
       return;
     }
     const notes = (await getSourcePaths(context, attachment)).map((path) => app.vault.getFileByPath(path)).filter((note): note is TFile => note !== null);

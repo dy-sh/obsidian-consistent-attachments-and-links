@@ -37,7 +37,7 @@ export async function getLinkedAttachments(context: Context, note: TFile): Promi
 }
 
 /**
- * The notes, canvases and bases that use a file, also in HTML. Canvases are read directly, because older versions of Obsidian do not index
+ * The notes, canvases and bases that use a file, also in HTML and in the text of properties. Canvases are read directly, because older versions of Obsidian do not index
  * them, and neither does any version while its Canvas plugin is off. A canvas that only mentions the name counts too:
  * it is better to keep a file that nobody needs than to delete one that somebody does.
  */
@@ -65,8 +65,8 @@ export async function getSourcePaths(context: Context, target: TFile): Promise<s
 }
 
 /**
- * The notes and bases that name a file in HTML, such as `<img src="…">`, or in a base. Neither Obsidian nor this plugin
- * updates such a path, so the file must stay where it is.
+ * The notes and bases that name a file in HTML, such as `<img src="…">`, in a base, or in a property without a
+ * link, such as `cover: image.png`. Neither Obsidian nor this plugin updates such a path, so the file must stay where it is.
  */
 export async function getMentioningPaths(context: Context, target: TFile): Promise<string[]> {
   const { vault } = context.app;

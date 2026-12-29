@@ -12,8 +12,10 @@ beforeAll(async () => {
   harness = await ObsidianHarness.start({
     appConfig: { alwaysUpdateLinks: true, attachmentFolderPath: './assets', newLinkFormat: 'relative', trashOption: 'local', useMarkdownLinks: true },
     files: {
-      'del/n.md': '![](assets/html.png) ![](assets/base.png) ![](assets/block.png) ![](assets/own.png) ![](assets/same.png)\n\n<img src="assets/own.png">',
+      'del/n.md': '![](assets/html.png) ![](assets/cover.png) ![](assets/base.png) ![](assets/block.png) ![](assets/own.png) ![](assets/same.png)\n\n<img src="assets/own.png">',
       'del/assets/html.png': 'x',
+      'del/assets/cover.png': 'x',
+      'property.md': '---\ncover: del/assets/cover.png\n---\nx',
       'del/assets/base.png': 'x',
       'del/assets/block.png': 'x',
       'del/assets/own.png': 'x',
@@ -37,11 +39,11 @@ afterAll(async () => {
   await harness.stop();
 });
 
-describe('attachments used in HTML and bases', () => {
+describe('attachments used in HTML, bases and plain properties', () => {
   it('stay when a note that also uses them is deleted', async () => {
     await harness.run('await app.fileManager.trashFile(app.vault.getFileByPath("del/n.md"))');
     await h.wait(DELETION_TIME);
-    expect(await h.list('del')).toEqual(['del/assets/base.png', 'del/assets/block.png', 'del/assets/html.png']);
+    expect(await h.list('del')).toEqual(['del/assets/base.png', 'del/assets/block.png', 'del/assets/cover.png', 'del/assets/html.png']);
   });
 
   it('stay when a note that also uses them is moved, and its link is updated', async () => {
