@@ -5,7 +5,9 @@ import type { Context } from './context.ts';
 import { formatLinkText, parseLinkText } from './link-text.ts';
 import { editRefs, getLinkPath, getPathStyle, getRefs, LinkSnapshot, resolveRef } from './links.ts';
 import { basename, dirname, isInFolder, join, splitExtension } from './paths.ts';
+import { findMentionedPaths, getMentionText } from './text-mentions.ts';
 
+const READ_BATCH_SIZE = 50;
 const CUSTOM_LOCATION_PLUGIN_ID = 'obsidian-custom-attachment-location';
 
 interface CanvasNode {
@@ -35,7 +37,7 @@ export async function getLinkedAttachments(context: Context, note: TFile): Promi
 }
 
 /**
- * The notes and canvases that use a file. Canvases are read directly, because older versions of Obsidian do not index
+ * The notes, canvases and bases that use a file, also in HTML. Canvases are read directly, because older versions of Obsidian do not index
  * them, and neither does any version while its Canvas plugin is off. A canvas that only mentions the name counts too:
  * it is better to keep a file that nobody needs than to delete one that somebody does.
  */
@@ -55,8 +57,41 @@ export async function getSourcePaths(context: Context, target: TFile): Promise<s
       result.add(canvas.path);
     }
   }
+  for (const path of await getMentioningPaths(context, target)) {
+    result.add(path);
+  }
   result.delete(getReportPath(context.settings.data.consistencyReportFile));
   return [...result];
+}
+
+/**
+ * The notes and bases that name a file in HTML, such as `<img src="…">`, or in a base. Neither Obsidian nor this plugin
+ * updates such a path, so the file must stay where it is.
+ */
+export async function getMentioningPaths(context: Context, target: TFile): Promise<string[]> {
+  const { vault } = context.app;
+  const reportPath = getReportPath(context.settings.data.consistencyReportFile);
+  const files = vault.getFiles().filter((file) => (file.extension === 'md' || file.extension === 'base') && file.path !== reportPath);
+  const changed = files.filter((file) => {
+    const known = context.mentionTexts.get(file);
+    return known?.mtime !== file.stat.mtime || known.size !== file.stat.size;
+  });
+  for (let index = 0; index < changed.length; index += READ_BATCH_SIZE) {
+    await Promise.all(changed.slice(index, index + READ_BATCH_SIZE).map(async (file) => {
+      const { mtime, size } = file.stat;
+      context.mentionTexts.set(file, { mtime, size, text: getMentionText(await vault.cachedRead(file), file.extension === 'base') });
+    }));
+  }
+
+  const name = target.name.normalize('NFC');
+  return files.filter((file) => {
+    const text = context.mentionTexts.get(file)?.text ?? '';
+    return text !== '' && findMentionedPaths(text, name).some((path) => {
+      // Another file with the same name does not count when the path leads exactly to it.
+      const exact = [join(dirname(file.path), path), join(path)].map((candidate) => vault.getFileByPath(candidate ?? '')).filter((found) => found !== null);
+      return exact.length === 0 || exact.includes(target);
+    });
+  }).map((file) => file.path);
 }
 
 /** The note with the consistency report. It links to files only to name them, so it does not count as a user of them. */

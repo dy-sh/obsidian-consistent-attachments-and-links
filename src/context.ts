@@ -14,6 +14,8 @@ export class Context {
   public readonly app: App;
   /** Attachments that automatic collecting has put in place, with the note they were collected for. */
   public readonly collectedAutomatically = new WeakMap<TFile, TFile>();
+  /** The parts of notes that may name files without links, with the time and size of the note they were read from. */
+  public readonly mentionTexts = new WeakMap<TFile, { readonly mtime: number; readonly size: number; readonly text: string }>();
   public isUnloaded = false;
   public settings: Settings;
   /** Above zero while files are moved for the user, when Obsidian must update links without asking. */

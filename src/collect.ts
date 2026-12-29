@@ -4,7 +4,7 @@ import { Notice } from 'obsidian';
 
 import type { Context } from './context.ts';
 
-import { ensureFolder, getAttachmentFolder, getFreePath, getLinkedAttachments, getReportPath, getSourcePaths, moveAll, retarget } from './attachments.ts';
+import { ensureFolder, getAttachmentFolder, getFreePath, getLinkedAttachments, getMentioningPaths, getReportPath, getSourcePaths, moveAll, retarget } from './attachments.ts';
 import { cleanUpFolders } from './folders.ts';
 import { askSharedAttachment } from './modals.ts';
 import { basename, dirname, isInFolder } from './paths.ts';
@@ -18,6 +18,7 @@ export async function collectAttachments(context: Context, notes: readonly TFile
   }
   let isCancelled = false;
   let movedCount = 0;
+  const kept = new Set<string>();
 
   await context.forEach('Collecting attachments:', notes, async (note) => {
     if (isCancelled || settings.isIgnored(note.path) || !settings.isNote(note.path) || note.path === getReportPath(settings.data.consistencyReportFile)) {
@@ -36,6 +37,11 @@ export async function collectAttachments(context: Context, notes: readonly TFile
 
       // When the folder contains the time, for example, it is a new one after every edit, and collecting would never end.
       if (isAutomatic && context.collectedAutomatically.get(attachment) === note) {
+        continue;
+      }
+
+      if (await isAnyMentioned(context, item === attachment ? [attachment] : app.vault.getFiles().filter((file) => isInFolder(file.path, item.path)))) {
+        kept.add(attachment.path);
         continue;
       }
 
@@ -79,7 +85,8 @@ export async function collectAttachments(context: Context, notes: readonly TFile
   });
 
   if (!isAutomatic) {
-    new Notice(movedCount === 0 ? 'No attachments had to be moved.' : `Attachments collected: ${String(movedCount)}`);
+    const result = movedCount === 0 ? 'No attachments had to be moved.' : `Attachments collected: ${String(movedCount)}`;
+    new Notice(kept.size === 0 ? result : `${result}\nLeft in place, because HTML or a base uses them: ${String(kept.size)}`);
   }
 }
 
@@ -95,6 +102,11 @@ export async function moveToProperFolder(context: Context, attachments: readonly
     }
     if (settings.isShared(attachment.path)) {
       new Notice(`${attachment.path} is in a shared attachment folder, so it stays where it is.`);
+      return;
+    }
+    const [mentioningPath] = await getMentioningPaths(context, attachment);
+    if (mentioningPath !== undefined) {
+      new Notice(`${attachment.path} is used in HTML or a base in ${mentioningPath}, so it stays where it is.`);
       return;
     }
     const notes = (await getSourcePaths(context, attachment)).map((path) => app.vault.getFileByPath(path)).filter((note): note is TFile => note !== null);
@@ -161,6 +173,15 @@ export async function waitUntilUnused(context: Context, file: TFile): Promise<bo
     await new Promise((resolve) => {
       window.setTimeout(resolve, 100);
     });
+  }
+  return false;
+}
+
+async function isAnyMentioned(context: Context, files: readonly TFile[]): Promise<boolean> {
+  for (const file of files) {
+    if ((await getMentioningPaths(context, file)).length > 0) {
+      return true;
+    }
   }
   return false;
 }

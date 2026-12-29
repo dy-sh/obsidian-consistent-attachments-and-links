@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 7.3.1
+
+### Fixed
+
+- an attachment that another note uses in HTML, such as `<img src="image.png">`, or that a base names, is no longer deleted or moved with a note. Obsidian does not count such uses, so earlier versions took the attachment for an unused one
+- collecting leaves an attachment in place when HTML or a base names it, because its path there cannot be updated
+
 ## 7.3.0
 
 ### Added
