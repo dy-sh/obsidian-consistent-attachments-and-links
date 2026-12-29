@@ -36,6 +36,25 @@ describe('names of files outside links', () => {
     expect(find('<img src="a%20b.png">', 'a%20b.png')).toEqual(['a%20b.png']);
   });
 
+  it('finds files in the code blocks of other plugins', () => {
+    expect(find('```leaflet\nimage: [[maps/i.png]]\n```', 'i.png')).toEqual(['maps/i.png']);
+    expect(find('~~~gallery\na/i.png\n~~~', 'i.png')).toEqual(['a/i.png']);
+  });
+
+  it.each([
+    '---\ncover: "![[i.png]]"\n---\n',
+    '---\ncover: "![](i.png)"\n---\n',
+    '---\ncover: "see [[i.png]] here"\n---\n',
+    '---\nicon: data:image/png;base64,AAAA\ncover: i.png\n---\n',
+    '- ```gallery\n  i.png\n  ```',
+    '- ```js\n  x\n  ```\n\n```leaflet\nimage: i.png\n```',
+    '````md\n```\ncode\n```\ni.png\n````',
+    '```ad-note\n![](<i.png>)\n```',
+    '```map\nurl:i.png\n```'
+  ])('finds the file in %j', (content) => {
+    expect(find(content, 'i.png')).toContain('i.png');
+  });
+
   it('finds every candidate of srcset', () => {
     expect(find('<img srcset="s.png 1x, big/l.png 2x">', 'l.png')).toHaveLength(1);
     expect(find('<img srcset="s.png 1x, big/l.png 2x">', 's.png')).toHaveLength(1);
@@ -46,12 +65,12 @@ describe('names of files outside links', () => {
   });
 
   it('does not take other text for a use', () => {
-    expect(find('---\ncover: "[[i.png]]"\nimage: "![x](a/i.png)"\n---\n', 'i.png')).toEqual([]);
+    expect(find('---\ncover: "[[i.png]]"\nimages: ["[[a/i.png]]", \'[[i.png|x]]\']\n---\n', 'i.png')).toEqual([]);
     expect(find('---\ntitle: x\n---\ncover: i.png', 'i.png')).toEqual([]);
     expect(find('text\n---\ncover: i.png\n---', 'i.png')).toEqual([]);
     expect(find('i.png ![](i.png) [[i.png]] `i.png`', 'i.png')).toEqual([]);
     expect(find('<img src="my-i.png">', 'i.png')).toEqual([]);
-    expect(find('```js\nconst name = 1; // i.png\n```', 'i.png')).toEqual([]);
+    expect(find('```js\ncode\n```\ni.png\n\n```inline``` i.png', 'i.png')).toEqual([]);
     expect(getMentionText(`<img src="data:image/png;base64,${'A'.repeat(1000)}">`, false)).toBe('');
   });
 

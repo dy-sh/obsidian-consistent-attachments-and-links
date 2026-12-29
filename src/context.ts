@@ -2,6 +2,8 @@ import type { App, TAbstractFile, TFile } from 'obsidian';
 
 import { Notice } from 'obsidian';
 
+import type { CanvasContent } from './attachments.ts';
+
 import type { Settings } from './settings.ts';
 
 import { sleep } from './links.ts';
@@ -16,7 +18,12 @@ export class Context {
   public readonly collectedAutomatically = new WeakMap<TFile, TFile>();
   /** The parts of notes that may name files without links, with the time and size of the note they were read from. */
   public readonly mentionTexts = new WeakMap<TFile, { readonly mtime: number; readonly size: number; readonly text: string }>();
+  /** Canvases that were read, by the time and size of the file. */
+  public readonly canvases = new WeakMap<TFile, { readonly content: CanvasContent; readonly mtime: number; readonly size: number }>();
+  public isAskingAboutDeletions = false;
   public isUnloaded = false;
+  /** Attachments of deleted notes that the user has not been asked about yet. */
+  public readonly undecidedAttachments = new Set<TFile>();
   public settings: Settings;
   /** Above zero while files are moved for the user, when Obsidian must update links without asking. */
   public silentUpdateCount = 0;

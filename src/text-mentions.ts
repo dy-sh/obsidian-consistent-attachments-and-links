@@ -1,25 +1,27 @@
 /**
- * Obsidian does not index files that are named in HTML, such as `<img src="…">`, in Bases, or in properties without a
- * link, such as `cover: image.png`. These functions find such names in the text. They would rather find too much: then a file is kept in place, and nothing breaks.
+ * Obsidian does not index files that are named in HTML, such as `<img src="…">`, in Bases, in properties without a
+ * link, such as `cover: image.png`, or in code blocks, which other plugins turn into maps and galleries. These functions find such names in the text. They would rather find too much: then a file is kept in place, and nothing breaks.
  */
 
 const ATTRIBUTES = /\b(?:background|data|href|poster|src|srcset|style)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)/gi;
-const BASE_BLOCKS = /^[ \t>]*(`{3,}|~{3,})[ \t]*base\b[\s\S]*?(?:^[ \t>]*\1|$(?![\s\S]))/gm;
+/** The opening line may also start a list item. */
+const CODE_BLOCKS = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(`{3,}(?!.*`)|~{3,})[\s\S]*?(?:^[ \t>]*\1[`~]*[ \t\r]*$|$(?![\s\S]))/gm;
+/** An image written into the note itself can take megabytes and names no file. */
+const DATA_URIS = /\bdata:[\w+.\-/]*[;,][^\s"')>]*/gi;
 const FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
-/** Obsidian knows these, and updates them. */
-const PROPERTY_LINKS = /!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\((?:<[^>\n]*>|[^)\n]*)\)/g;
+/** Obsidian knows a property that is a wikilink as a whole, and updates it. It does not know `![[image.png]]` or a link inside other text. */
+const PROPERTY_LINKS = /"\[\[[^\]\n"]*\]\]"|'\[\[[^\]\n']*\]\]'/g;
 /** What comes before the value: `cover: ` or `  - `. */
 const PROPERTY_KEYS = /^[ \t]*(?:-[ \t]+)*(?:[^:\n"']+:[ \t]+)?/gm;
 const NAMED_ENTITIES: Readonly<Record<string, string>> = { amp: '&', apos: '\'', gt: '>', lt: '<', nbsp: '\u00A0', quot: '"' };
-const PATH_DELIMITERS = /["'`=([|\n]/;
+const PATH_DELIMITERS = /["'`=([|\n<>{}:]/;
 
 /** The parts of a note, or of a `.base` file, that may name files without links. Empty for most notes. */
 export function getMentionText(content: string, isBase: boolean): string {
   const parts = isBase
     ? [content]
-    : [(FRONTMATTER.exec(content)?.[1] ?? '').replace(PROPERTY_LINKS, '').replace(PROPERTY_KEYS, ''), ...[...content.matchAll(ATTRIBUTES)].map((match) => match[1] ?? ''), ...[...content.matchAll(BASE_BLOCKS)].map((match) => match[0])];
-  // An image written into the note itself can take megabytes and names no file.
-  const text = parts.filter((part) => part !== '' && !/^["']?data:/i.test(part)).join('\n').normalize('NFC');
+    : [(FRONTMATTER.exec(content)?.[1] ?? '').replace(PROPERTY_LINKS, '').replace(PROPERTY_KEYS, ''), ...[...content.matchAll(ATTRIBUTES)].map((match) => match[1] ?? ''), ...[...content.matchAll(CODE_BLOCKS)].map((match) => match[0])];
+  const text = parts.map((part) => part.replace(DATA_URIS, '')).filter((part) => !/^["'\s]*$/.test(part)).join('\n').normalize('NFC');
   const decoded = decode(text);
   return decoded === text ? text : `${text}\n${decoded}`;
 }
@@ -39,7 +41,7 @@ export function findMentionedPaths(text: string, fileName: string): string[] {
     const folder = source.slice(start, index);
     // Otherwise it is the end of a longer name: `my photo.png` does not name `photo.png`, but `url(a b/photo.png` does.
     if (folder === '' || /[/\\,\s]$/.test(folder)) {
-      result.add(source.slice(start, index + name.length));
+      result.add(source.slice(start, index + name.length).trimStart());
     }
   }
   return [...result];

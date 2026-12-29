@@ -31,6 +31,17 @@ describe('names', () => {
     expect(getPortableName('...', false)).toBe('Untitled');
   });
 
+  it('shortens names that are too long in bytes', () => {
+    const getLength = (text: string): number => new TextEncoder().encode(text).length;
+    expect(getPortableName(`${'a'.repeat(252)}.md`, true)).toBe(`${'a'.repeat(252)}.md`);
+    expect(getPortableName(`${'я'.repeat(200)}.md`, true)).toBe(`${'я'.repeat(126)}.md`);
+    expect(getPortableName('😀'.repeat(100), false)).toBe('😀'.repeat(63));
+    expect(getLength(getPortableName(`Mr. ${'я'.repeat(200)}`, true))).toBeLessThanOrEqual(255);
+    const names = Object.values(getNewNames([file(`${'я'.repeat(200)}1.md`), file(`${'я'.repeat(200)}2.md`), file(`a.${'я'.repeat(200)}`), file(`a.${'я'.repeat(201)}`)]));
+    expect(new Set(names).size).toBe(4);
+    expect(names.every((name) => getLength(name) <= 255)).toBe(true);
+  });
+
   it('always gives a name that needs no further change', () => {
     for (const name of ['a: .md', ' con .txt', '???', 'x. ', '#', 'aux.', 'a.b?', '[.md']) {
       const once = getPortableName(name, true);

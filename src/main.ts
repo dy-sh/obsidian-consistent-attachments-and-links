@@ -3,7 +3,7 @@ import { type Menu, Plugin, type TAbstractFile, TFile, TFolder } from 'obsidian'
 import type { Conversion } from './convert.ts';
 
 import { fixBrokenLinks } from './broken-links.ts';
-import { collectAttachments, moveToProperFolder } from './collect.ts';
+import { collectAttachments, collectWithReview, moveToProperFolder } from './collect.ts';
 import { Context } from './context.ts';
 import { convertLinks } from './convert.ts';
 import { handleDeletion, watchRenames } from './file-events.ts';
@@ -15,6 +15,7 @@ import { checkConsistency } from './report.ts';
 import { showReturnNotice } from './return-notice.ts';
 import { SettingsTab } from './settings-tab.ts';
 import { Settings } from './settings.ts';
+import { deleteUnusedAttachments } from './unused.ts';
 
 const AUTOMATIC_COLLECT_DELAY = 1000;
 
@@ -73,19 +74,11 @@ export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
     this.addVaultCommand('delete-empty-folders', 'Delete empty folders', async () => {
       await deleteEmptyFolders(context);
     });
+    this.addVaultCommand('delete-unused-attachments', 'Delete unused attachments', () => deleteUnusedAttachments(context));
     this.addVaultCommand('reorganize-vault', 'Reorganize vault', () => this.reorganizeVault());
-    this.addVaultCommand('collect-attachments-entire-vault', 'Collect attachments in entire vault', async () => {
-      if (await this.confirmCollecting('the whole vault')) {
-        await collectAttachments(context, this.getNotes(''));
-      }
-    });
+    this.addVaultCommand('collect-attachments-entire-vault', 'Collect attachments in entire vault', () => collectWithReview(context, this.getNotes('')));
     this.addNoteCommand('collect-attachments-in-file', 'Collect attachments in current note', (note) => collectAttachments(context, [note]));
-    this.addNoteCommand('collect-attachments-in-current-folder', 'Collect attachments in current folder', async (note) => {
-      const folder = note.parent?.isRoot() === false ? note.parent.path : '';
-      if (await this.confirmCollecting(folder === '' ? 'the whole vault' : folder)) {
-        await collectAttachments(context, this.getNotes(folder));
-      }
-    });
+    this.addNoteCommand('collect-attachments-in-current-folder', 'Collect attachments in current folder', (note) => collectWithReview(context, this.getNotes(note.parent?.isRoot() === false ? note.parent.path : '')));
     this.addCommand({
       checkCallback: (isChecking) => {
         const file = this.app.workspace.getActiveFile();
@@ -116,11 +109,7 @@ export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
     const hasFolder = selected.some((item) => item instanceof TFolder);
     if (notes.length > 0) {
       menu.addItem((item) => item.setTitle('Collect attachments').setIcon('download').onClick(() => {
-        context.runCommand(async () => {
-          if (!hasFolder || await this.confirmCollecting(selected.map((entry) => entry.path).join(', '))) {
-            await collectAttachments(context, notes);
-          }
-        });
+        context.runCommand(() => hasFolder ? collectWithReview(context, notes) : collectAttachments(context, notes));
       }));
     }
     const attachments = selected.filter((item): item is TFile => item instanceof TFile && !context.settings.isNote(item.path));
@@ -173,20 +162,12 @@ export default class ConsistentAttachmentsAndLinksPlugin extends Plugin {
       }
       context.enqueue(async () => {
         if (this.app.vault.getFileByPath(note.path) === note) {
-          await collectAttachments(context, [note], true);
+          await collectAttachments(context, [note], { isAutomatic: true });
         }
       }).catch(() => {
         // The queue has logged the error.
       });
     }, AUTOMATIC_COLLECT_DELAY));
-  }
-
-  private confirmCollecting(where: string): Promise<boolean> {
-    return askConfirmation(this.app, {
-      button: 'Collect',
-      message: `Attachments of every note in ${where} will be moved to their folders. This cannot be undone, so back up your vault first.`,
-      title: 'Collect attachments'
-    });
   }
 
   private getNotes(folder: string): TFile[] {

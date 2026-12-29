@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 7.4.0
+
+### Added
+
+- the command `Delete unused attachments` lists the attachments that nothing uses. Nothing in the list is selected at first
+- the setting `Ask before deleting attachments`, off at first: when a note is deleted, shows which attachments would be deleted with it
+- collecting in a folder or in the whole vault first shows what will be moved and where, and lets you leave some attachments out
+- `Fix broken links` also finds notes by their aliases and titles
+- `Fix incompatible names` and the report find names longer than 255 bytes, which Android and Linux refuse. That is about 125 Cyrillic letters
+
+### Fixed
+
+- an attachment that is named only in a code block, such as those of map and gallery plugins, is no longer deleted or moved with another note
+- the same for an attachment that is used only in a property such as `banner: "![[image.png]]"`, as the background of a group in a canvas, through a Markdown link that Obsidian takes for a link to another file with the same name, or through a link to a name with `#`
+- deleting a note no longer deletes the bases that it shows
+- a drawing stays when its note was moved outside Obsidian
+- `Fix broken links` changes only the chosen one of several identical links, and keeps properties readable when a name has an apostrophe
+
 ## 7.3.2
 
 ### Fixed

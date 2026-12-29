@@ -17,6 +17,7 @@ export interface SettingsData {
   /** Has the name that versions 5.1.0 to 5.7.0 used. */
   sharedAttachmentPaths: string[];
   shouldAddCommandsToFileMenu: boolean;
+  shouldAskBeforeDeletingAttachments: boolean;
   shouldChangeNoteBacklinksDisplayText: boolean;
   shouldCollectAttachmentsAutomatically: boolean;
   shouldDeleteAttachmentsWithNote: boolean;
@@ -38,6 +39,7 @@ export const DEFAULT_SETTINGS: Readonly<SettingsData> = {
   moveAttachmentToProperFolderUsedByMultipleNotesMode: 'CopyAll',
   sharedAttachmentPaths: [],
   shouldAddCommandsToFileMenu: true,
+  shouldAskBeforeDeletingAttachments: false,
   shouldChangeNoteBacklinksDisplayText: true,
   shouldCollectAttachmentsAutomatically: false,
   shouldDeleteAttachmentsWithNote: false,

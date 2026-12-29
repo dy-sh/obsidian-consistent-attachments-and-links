@@ -34,7 +34,7 @@ This happens by itself, when you move, rename or delete notes in Obsidian.
 
 - **Moving a note** moves the attachments that only this note uses and that are in its folder or in its attachment folder. An attachment that another note, a canvas or a base uses stays where it is, and the link to it is updated.
 - **Links** are updated without a question, in notes, properties and canvases. A relative link stays relative, and a wikilink stays a wikilink.
-- **HTML, bases and plain properties**: the plugin does not change paths in HTML, such as `<img src="image.png">`, in bases, or in properties without a link, such as `cover: image.png`. An attachment that they name is not collected, and it does not move with another note.
+- **HTML, bases, code blocks and plain properties**: the plugin does not change paths in HTML, such as `<img src="image.png">`, in bases, in code blocks, or in properties without a link, such as `cover: image.png`. An attachment that they name is not collected, and it does not move with another note.
 - **A file is never replaced.** When the destination has another file with the same name, the moved one gets a new name.
 - **Deleting a note** deletes only the attachments that no other note, canvas or base uses. They go where Obsidian is set to put deleted files.
 - **Folders** that attachments or a deleted note left empty are deleted, unless you choose to keep them.
@@ -46,13 +46,14 @@ Moving files outside Obsidian, for example in Explorer or Finder, does not trigg
 | Command | What it does |
 | --- | --- |
 | `Check vault consistency` | Writes a report and changes nothing else |
-| `Fix broken links` | Finds the files that broken links may have meant, and lets you choose |
-| `Fix incompatible names` | Renames files with names that do not work on every system or in links, or that differ only in letter case. Shows the list first |
-| `Collect attachments in current note`, `in current folder`, `in entire vault` | Moves attachments to the folders where they belong |
+| `Fix broken links` | Finds the files that broken links may have meant, by name, alias or title, and lets you choose |
+| `Fix incompatible names` | Renames files with names that do not work on every system or in links, that are too long for some systems, or that differ only in letter case. Shows the list first |
+| `Collect attachments in current note`, `in current folder`, `in entire vault` | Moves attachments to the folders where they belong. For a folder or the vault, shows the list first |
 | `Move attachment to proper folder` | Does the same for the attachment that is open |
 | `Replace all wikilinks with Markdown links` | `[[note]]` becomes `[note](note.md)` |
 | `Replace all wiki embeds with Markdown embeds` | `![[image.png]]` becomes `![](image.png)` |
 | `Convert all link paths to relative`, `Convert all embed paths to relative` | Paths are written from the folder of the note |
+| `Delete unused attachments` | Lists the attachments that nothing uses, and deletes those that you select |
 | `Delete empty folders` | Deletes empty folders. Never looks into hidden ones, such as `.git` |
 | `Reorganize vault` | All of the conversions, then collecting, then deleting empty folders |
 
@@ -83,6 +84,7 @@ Each section lists up to 1,000 links.
 ### Deleting
 
 - `Delete unused attachments with note` (off)
+- `Ask before deleting attachments` (off): shows the list of the unused attachments first
 - `Empty folder behavior`: keep, delete, or delete with empty parents (default)
 
 ### Collecting attachments

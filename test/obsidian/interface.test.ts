@@ -32,7 +32,9 @@ describe('moving notes in the interface', () => {
     await h.open('1/n1.md');
     await harness.run(`app.commands.executeCommandById('file-explorer:move-file'); await new Promise((r) => setTimeout(r, 500));
       const input = document.querySelector('.prompt-input'); input.value = 'to1'; input.dispatchEvent(new Event('input')); await new Promise((r) => setTimeout(r, 400));
-      [...document.querySelectorAll('.suggestion-item')].find((el) => el.textContent.trim() === 'to1').click(); await new Promise((r) => setTimeout(r, 2000));`);
+      [...document.querySelectorAll('.suggestion-item')].find((el) => el.textContent.trim() === 'to1').click();
+      for (let i = 0; i < 100 && !app.vault.getFileByPath('to1/n1.md'); i++) await new Promise((r) => setTimeout(r, 100));
+      await app.plugins.plugins['consistent-attachments-and-links'].context.enqueue(async () => {}); await new Promise((r) => setTimeout(r, 1000));`);
     expect(await h.list('to1')).toEqual(['to1/assets/i.png', 'to1/n1.md', 'to1/x.md']);
     expect(await h.read('o.md')).toContain('[1](to1/n1.md)');
     expect(await harness.run('return document.querySelectorAll(".modal").length')).toBe(0);

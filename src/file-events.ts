@@ -4,15 +4,18 @@ import { TFile } from 'obsidian';
 
 import type { Context } from './context.ts';
 
-import { getAttachmentFolder, getLinkedAttachments, getSourcePaths, hasSameContent, moveAll, retarget } from './attachments.ts';
+import { getAttachmentFolder, getLinkedAttachments, getSourcePaths, hasSameContent, isUnused, moveAll, retarget } from './attachments.ts';
 import { waitUntilUnused } from './collect.ts';
 import { cleanUpFolders } from './folders.ts';
 import { getRefs, LinkSnapshot, resolveRef, sleep } from './links.ts';
-import { basename, dirname, isInFolder } from './paths.ts';
+import { chooseItems } from './modals.ts';
+import { dirname, isInFolder } from './paths.ts';
 
 const RENAME_HANDLER_PLUGIN_ID = 'advanced-rename-and-delete-handler';
 /** A note that comes back within this time was replaced, by a sync or a `git` checkout for example, and not deleted. */
 const DELETION_CHECK_DELAY = 1500;
+/** Notes that are deleted together arrive one by one, and the user is asked about all of them at once. */
+const DELETION_ASK_DELAY = 500;
 
 /** Two plugins that act on one move would move attachments twice, so this one stands down while the other is enabled. */
 export function isHandledElsewhere(context: Context): boolean {
@@ -108,31 +111,76 @@ export async function handleDeletion(context: Context, note: TFile, cache: Cache
   if (isHandledElsewhere(context) || settings.isIgnored(path) || !settings.isNote(path)) {
     return;
   }
+  // A base is written by the user, like a note, so it does not go with the note that shows it.
   const attachments = settings.data.shouldDeleteAttachmentsWithNote
-    ? [...new Set(getRefs(cache).map((ref) => resolveRef(app, ref, path)))].filter((file): file is TFile => file !== null && !settings.isNote(file.path))
+    ? [...new Set(getRefs(cache).map((ref) => resolveRef(app, ref, path)))].filter((file): file is TFile => file !== null && !settings.isNote(file.path) && file.extension !== 'base')
     : [];
   await sleep(DELETION_CHECK_DELAY);
-  await context.enqueue(async () => {
+  const undecided = await context.enqueue(async () => {
     if (await app.vault.adapter.exists(path)) {
-      return;
+      return [];
     }
-    const folders = [dirname(path)];
+    await cleanUpFolders(context, [dirname(path)]);
+    if (!settings.data.shouldAskBeforeDeletingAttachments) {
+      await deleteUnused(context, attachments, path);
+      return [];
+    }
+    const result: TFile[] = [];
     for (const attachment of attachments) {
-      const isPresent = app.vault.getFileByPath(attachment.path) === attachment;
-      // A note moved outside Obsidian looks deleted, and its links are broken until the user repairs them.
-      if (isPresent && !isMentionedInBrokenLinks(context, attachment) && !settings.isIgnored(attachment.path) && !settings.isShared(attachment.path) && (await getSourcePaths(context, attachment)).every((source) => source === path)) {
-        folders.push(dirname(attachment.path));
-        await app.fileManager.trashFile(attachment);
+      if (await isUnused(context, attachment, path)) {
+        result.push(attachment);
       }
     }
-    await cleanUpFolders(context, folders);
+    return result;
   });
+  if (undecided.length > 0) {
+    await askAboutDeletions(context, undecided);
+  }
 }
 
-function isMentionedInBrokenLinks(context: Context, attachment: TFile): boolean {
-  const name = attachment.name.toLowerCase();
-  return Object.values(context.app.metadataCache.unresolvedLinks)
-    .some((links) => Object.keys(links).some((link) => basename(link.replace(/#.*$/s, '')).toLowerCase() === name));
+/** Asks once about the attachments of all the notes that were deleted at about the same time. Not in the queue, which must not wait for the user. */
+async function askAboutDeletions(context: Context, attachments: readonly TFile[]): Promise<void> {
+  const { app, undecidedAttachments } = context;
+  for (const attachment of attachments) {
+    undecidedAttachments.add(attachment);
+  }
+  if (context.isAskingAboutDeletions) {
+    return;
+  }
+  context.isAskingAboutDeletions = true;
+  try {
+    while (undecidedAttachments.size > 0) {
+      await sleep(DELETION_ASK_DELAY);
+      if (context.isUnloaded) {
+        return;
+      }
+      const files = [...undecidedAttachments].filter((file) => app.vault.getFileByPath(file.path) === file);
+      undecidedAttachments.clear();
+      if (files.length === 0) {
+        continue;
+      }
+      const chosen = await chooseItems(app, {
+        button: 'Delete',
+        description: 'Nothing uses these attachments since their notes were deleted. Turn off those that you want to keep.',
+        items: files.map((file) => ({ detail: '', title: file.path, value: file })),
+        title: 'Delete the attachments too?'
+      });
+      await context.enqueue(() => deleteUnused(context, chosen));
+    }
+  } finally {
+    context.isAskingAboutDeletions = false;
+  }
+}
+
+async function deleteUnused(context: Context, attachments: readonly TFile[], deletedPath?: string): Promise<void> {
+  const folders: string[] = [];
+  for (const attachment of attachments) {
+    if (await isUnused(context, attachment, deletedPath)) {
+      folders.push(dirname(attachment.path));
+      await context.app.fileManager.trashFile(attachment);
+    }
+  }
+  await cleanUpFolders(context, folders);
 }
 
 /** Files that are renamed together. Their links and attachments are handled when all of them have moved. */

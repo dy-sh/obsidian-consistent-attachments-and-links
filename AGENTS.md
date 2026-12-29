@@ -23,7 +23,7 @@ An Obsidian plugin. Users trust it with files that they cannot replace, so not l
 | `src/file-events.ts` | What happens after a rename, a move or a deletion |
 | `src/links.ts`, `src/link-text.ts` | Finding, parsing and rewriting links |
 | `src/attachments.ts`, `src/collect.ts` | Where attachments belong, and moving them there |
-| `src/report.ts`, `src/broken-links.ts`, `src/names.ts`, `src/convert.ts`, `src/folders.ts` | One command each |
+| `src/report.ts`, `src/broken-links.ts`, `src/names.ts`, `src/convert.ts`, `src/folders.ts`, `src/unused.ts` | One command each |
 | `test/unit` | Tests without Obsidian |
 | `test/obsidian` | Tests in a real Obsidian. They run `dist`, so build first: `npm run test:obsidian` does |
 

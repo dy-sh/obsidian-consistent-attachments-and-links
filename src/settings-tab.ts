@@ -73,6 +73,7 @@ export class SettingsTab extends PluginSettingTab {
         heading: 'Deleting',
         items: [
           this.getToggle('shouldDeleteAttachmentsWithNote', 'Delete unused attachments with note', 'When a note is deleted, delete its attachments that nothing else links to.', true),
+          this.getToggle('shouldAskBeforeDeletingAttachments', 'Ask before deleting attachments', 'Show the list of the unused attachments first. Several notes deleted at once make one list.'),
           this.getDropdown('emptyFolderBehavior', 'Empty folder behavior', 'What to do with a folder that becomes empty when attachments leave it or a note in it is deleted.', {
             Delete: 'Delete',
             DeleteWithEmptyParents: 'Delete with empty parents',

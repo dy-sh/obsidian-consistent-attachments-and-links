@@ -1,17 +1,75 @@
-import type { TFile } from 'obsidian';
+import type { TAbstractFile, TFile, TFolder } from 'obsidian';
 
 import { Notice } from 'obsidian';
 
 import type { Context } from './context.ts';
 
-import { ensureFolder, getAttachmentFolder, getFreePath, getLinkedAttachments, getMentioningPaths, getReportPath, getSourcePaths, moveAll, retarget } from './attachments.ts';
+import { ensureFolder, getAttachmentFolder, getFreePath, getLinkedAttachments, getMentioningPaths, getReportPath, getSourcePaths, getUnitFolderPath, moveAll, retarget } from './attachments.ts';
 import { cleanUpFolders } from './folders.ts';
-import { askSharedAttachment } from './modals.ts';
-import { basename, dirname, isInFolder } from './paths.ts';
+import { askSharedAttachment, chooseItems } from './modals.ts';
+import { dirname, isInFolder } from './paths.ts';
+
+/** What the user agreed to collect: for each note, files and folders that count as one attachment. */
+export type CollectingPlan = ReadonlyMap<TFile, ReadonlySet<TAbstractFile>>;
+
+interface Placement {
+  /** The folder where the item belongs. */
+  readonly folder: string;
+  readonly isMentioned: boolean;
+  /** The attachment itself, or the folder that counts as one attachment. */
+  readonly item: TFile | TFolder;
+  /** The other notes that use the attachment. */
+  readonly otherSources: readonly string[];
+}
+
+/** Shows what collecting would move, and moves what the user left selected. */
+export async function collectWithReview(context: Context, notes: readonly TFile[]): Promise<void> {
+  const { app, settings } = context;
+  const mode = settings.data.collectAttachmentUsedByMultipleNotesMode;
+  const sharedNotes = { Cancel: 'collecting would stop here', Copy: 'this note gets a copy', Move: 'the links in all of them are updated', Prompt: 'you will be asked what to do', Skip: '' };
+  const items: { detail: string; title: string; value: { item: TAbstractFile; note: TFile } }[] = [];
+  await context.forEach('Looking for attachments to collect:', notes, async (note) => {
+    const seen = new Set<TAbstractFile>();
+    for (const attachment of await getCollectable(context, note)) {
+      const placement = await getPlacement(context, note, attachment);
+      if (!placement || placement.isMentioned || seen.has(placement.item) || (placement.otherSources.length > 0 && mode === 'Skip')) {
+        continue;
+      }
+      const { folder, item, otherSources } = placement;
+      seen.add(item);
+      items.push({
+        detail: `→ ${folder === '' ? '/' : folder}, for ${note.path}${otherSources.length === 0 ? '' : ` (used by several notes: ${sharedNotes[mode]})`}`,
+        title: item.path,
+        value: { item, note }
+      });
+    }
+  });
+  if (items.length === 0) {
+    // Says why nothing is moved.
+    await collectAttachments(context, notes, { plan: new Map() });
+    return;
+  }
+  const chosen = await chooseItems(app, {
+    button: 'Collect',
+    description: 'These attachments will be moved to the folders where they belong, and the links to them updated. This cannot be undone, so back up your vault first.',
+    items,
+    title: 'Collect attachments'
+  });
+  if (chosen.length === 0) {
+    return;
+  }
+  const plan = new Map<TFile, Set<TAbstractFile>>();
+  for (const { item, note } of chosen) {
+    plan.set(note, (plan.get(note) ?? new Set()).add(item));
+  }
+  await context.waitForIndex();
+  await collectAttachments(context, [...plan.keys()], { plan });
+}
 
 /** Moves the attachments of the notes into the folders where they belong. */
-export async function collectAttachments(context: Context, notes: readonly TFile[], isAutomatic = false): Promise<void> {
+export async function collectAttachments(context: Context, notes: readonly TFile[], options: { readonly isAutomatic?: boolean; readonly plan?: CollectingPlan } = {}): Promise<void> {
   const { app, settings } = context;
+  const { isAutomatic = false, plan } = options;
   let mode = settings.data.collectAttachmentUsedByMultipleNotesMode;
   if (isAutomatic && mode === 'Prompt') {
     mode = 'Skip';
@@ -21,31 +79,30 @@ export async function collectAttachments(context: Context, notes: readonly TFile
   const kept = new Set<string>();
 
   await context.forEach('Collecting attachments:', notes, async (note) => {
-    if (isCancelled || settings.isIgnored(note.path) || !settings.isNote(note.path) || note.path === getReportPath(settings.data.consistencyReportFile)) {
+    if (isCancelled) {
       return;
     }
     const moves = new Map<string, { file: Parameters<Context['move']>[0]; newPath: string }>();
     const leftFolders: string[] = [];
 
-    for (const attachment of await getLinkedAttachments(context, note)) {
-      const folder = await getAttachmentFolder(context, note.path, attachment.name);
-      const unitPath = getUnitFolderPath(context, attachment.path);
-      const item = (unitPath !== null && app.vault.getFolderByPath(unitPath)) || attachment;
-      if (settings.isExcludedFromCollecting(attachment.path) || settings.isShared(attachment.path) || dirname(item.path) === folder || isInFolder(folder, item.path) || isInFolder(note.path, item.path)) {
+    for (const attachment of await getCollectable(context, note)) {
+      const placement = await getPlacement(context, note, attachment);
+      if (!placement) {
         continue;
       }
-
+      const { folder, item, otherSources: sources } = placement;
+      if (placement.isMentioned) {
+        kept.add(attachment.path);
+        continue;
+      }
+      if (plan && plan.get(note)?.has(item) !== true) {
+        continue;
+      }
       // When the folder contains the time, for example, it is a new one after every edit, and collecting would never end.
       if (isAutomatic && context.collectedAutomatically.get(attachment) === note) {
         continue;
       }
 
-      if (await isAnyMentioned(context, item === attachment ? [attachment] : app.vault.getFiles().filter((file) => isInFolder(file.path, item.path)))) {
-        kept.add(attachment.path);
-        continue;
-      }
-
-      const sources = (await getSourcePaths(context, attachment)).filter((path) => path !== note.path);
       if (sources.length > 0) {
         let action = mode;
         if (action === 'Prompt') {
@@ -86,7 +143,7 @@ export async function collectAttachments(context: Context, notes: readonly TFile
 
   if (!isAutomatic) {
     const result = movedCount === 0 ? 'No attachments had to be moved.' : `Attachments collected: ${String(movedCount)}`;
-    new Notice(kept.size === 0 ? result : `${result}\nLeft in place, because HTML, a base or the text of a property names them: ${String(kept.size)}`);
+    new Notice(kept.size === 0 ? result : `${result}\nLeft in place, because HTML, a base, a code block or the text of a property names them: ${String(kept.size)}`);
   }
 }
 
@@ -106,7 +163,7 @@ export async function moveToProperFolder(context: Context, attachments: readonly
     }
     const [mentioningPath] = await getMentioningPaths(context, attachment);
     if (mentioningPath !== undefined) {
-      new Notice(`${attachment.path} is named in HTML, a base or the text of a property in ${mentioningPath}, so it stays where it is.`);
+      new Notice(`${attachment.path} is named in HTML, a base, a code block or the text of a property in ${mentioningPath}, so it stays where it is.`);
       return;
     }
     const notes = (await getSourcePaths(context, attachment)).map((path) => app.vault.getFileByPath(path)).filter((note): note is TFile => note !== null);
@@ -177,6 +234,26 @@ export async function waitUntilUnused(context: Context, file: TFile): Promise<bo
   return false;
 }
 
+/** The attachments of a note, or nothing when the note is not one to collect for. */
+async function getCollectable(context: Context, note: TFile): Promise<TFile[]> {
+  const { settings } = context;
+  const isExcluded = settings.isIgnored(note.path) || !settings.isNote(note.path) || note.path === getReportPath(settings.data.consistencyReportFile);
+  return isExcluded ? [] : await getLinkedAttachments(context, note);
+}
+
+/** Where an attachment of the note belongs, or `null` when it is there already or must not be moved. */
+async function getPlacement(context: Context, note: TFile, attachment: TFile): Promise<null | Placement> {
+  const { app, settings } = context;
+  const folder = await getAttachmentFolder(context, note.path, attachment.name);
+  const unitPath = getUnitFolderPath(context, attachment.path);
+  const item = (unitPath !== null && app.vault.getFolderByPath(unitPath)) || attachment;
+  if (settings.isExcludedFromCollecting(attachment.path) || settings.isShared(attachment.path) || dirname(item.path) === folder || isInFolder(folder, item.path) || isInFolder(note.path, item.path)) {
+    return null;
+  }
+  const isMentioned = await isAnyMentioned(context, item === attachment ? [attachment] : app.vault.getFiles().filter((file) => isInFolder(file.path, item.path)));
+  return { folder, isMentioned, item, otherSources: isMentioned ? [] : (await getSourcePaths(context, attachment)).filter((path) => path !== note.path) };
+}
+
 async function isAnyMentioned(context: Context, files: readonly TFile[]): Promise<boolean> {
   for (const file of files) {
     if ((await getMentioningPaths(context, file)).length > 0) {
@@ -195,16 +272,4 @@ async function copyFile(context: Context, attachment: TFile, folder: string): Pr
 
 async function copyFor(context: Context, attachment: TFile, note: TFile, folder: string): Promise<void> {
   await retarget(context, note, attachment, await copyFile(context, attachment, folder));
-}
-
-/** The outermost folder around the attachment that the user marked as a single unit. */
-function getUnitFolderPath(context: Context, attachmentPath: string): null | string {
-  const segments = dirname(attachmentPath).split('/');
-  for (let length = 1; length <= segments.length; length++) {
-    const path = segments.slice(0, length).join('/');
-    if (path !== '' && basename(path) !== '' && context.settings.isAttachmentUnitFolder(path)) {
-      return path;
-    }
-  }
-  return null;
 }

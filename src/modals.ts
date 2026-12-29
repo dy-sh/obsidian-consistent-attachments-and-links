@@ -9,6 +9,8 @@ const ACTION_NAMES = { Cancel: 'Cancel', Copy: 'Copy', CopyAll: 'Copy for each n
 interface ChooseItemsOptions<T> {
   readonly button: string;
   readonly description: string;
+  /** Nothing is selected at first, and what does not fit in the window is left out. */
+  readonly isEmptyAtFirst?: boolean;
   readonly items: readonly { readonly detail: string; readonly title: string; readonly value: T }[];
   readonly title: string;
 }
@@ -68,14 +70,15 @@ export function askSharedAttachment<T extends SharedAction>(
   });
 }
 
-/** Shows a list with everything selected, and returns what the user left selected. */
+/** Shows a list, and returns what the user left selected. Closing the window selects nothing. */
 export function chooseItems<T>(app: App, options: ChooseItemsOptions<T>): Promise<T[]> {
   return ask<T[]>(app, [], (modal, answer) => {
-    const chosen = new Set(options.items);
+    const isSelected = options.isEmptyAtFirst !== true;
+    const chosen = new Set(isSelected ? options.items : []);
     modal.setTitle(options.title);
     modal.contentEl.createEl('p', { text: options.description });
     for (const item of options.items.slice(0, MAX_ROWS)) {
-      new Setting(modal.contentEl).setName(item.title).setDesc(item.detail).addToggle((toggle) => toggle.setValue(true).onChange((value) => {
+      new Setting(modal.contentEl).setName(item.title).setDesc(item.detail).addToggle((toggle) => toggle.setValue(isSelected).onChange((value) => {
         if (value) {
           chosen.add(item);
         } else {
@@ -84,7 +87,9 @@ export function chooseItems<T>(app: App, options: ChooseItemsOptions<T>): Promis
       }));
     }
     if (options.items.length > MAX_ROWS) {
-      modal.contentEl.createEl('p', { text: `…and ${String(options.items.length - MAX_ROWS)} more, which are included too.` });
+      modal.contentEl.createEl('p', { text: isSelected
+        ? `…and ${String(options.items.length - MAX_ROWS)} more, which are included too.`
+        : `Showing the first ${String(MAX_ROWS)} of ${String(options.items.length)}. Run the command again for the rest.` });
     }
     addAnswerButtons(modal, options.button, () => {
       answer(options.items.filter((item) => chosen.has(item)).map((item) => item.value));
@@ -99,12 +104,13 @@ export function chooseTargets(app: App, links: readonly BrokenLink[]): Promise<M
     const fixable = links.filter((link) => link.candidates.length > 0);
     modal.setTitle('Fix broken links');
     modal.contentEl.createEl('p', {
-      text: `Broken links: ${String(links.length)}. For ${String(fixable.length)} of them the vault has a file with a similar name. Nothing changes until you press the button below.`
+      text: `Broken links: ${String(links.length)}. For ${String(fixable.length)} of them the vault has a file with a similar name, alias or title. Nothing changes until you press the button below.`
     });
     for (const link of [...fixable, ...links.filter((other) => other.candidates.length === 0)].slice(0, MAX_ROWS)) {
       const [onlyCandidate] = link.candidates;
-      if (link.candidates.length === 1 && onlyCandidate) {
-        targets.set(link, onlyCandidate);
+      // A title is a weaker hint than a name, so the user has to agree with it.
+      if (link.candidates.length === 1 && onlyCandidate && onlyCandidate.match !== 'title') {
+        targets.set(link, onlyCandidate.file);
       }
       const setting = new Setting(modal.contentEl).setName(link.ref.original).setDesc(`${link.note.path}${link.ref.key === null ? `, line ${String(link.ref.line)}` : `, property ${link.ref.key}`}`);
       if (link.candidates.length === 0) {
@@ -113,11 +119,11 @@ export function chooseTargets(app: App, links: readonly BrokenLink[]): Promise<M
       }
       setting.addDropdown((dropdown) => {
         dropdown.addOption('', 'Do not change');
-        for (const candidate of link.candidates) {
-          dropdown.addOption(candidate.path, candidate.path);
+        for (const { file, match } of link.candidates) {
+          dropdown.addOption(file.path, match === 'name' ? file.path : `${file.path} (by ${match})`);
         }
         dropdown.setValue(targets.get(link)?.path ?? '').onChange((path) => {
-          const target = link.candidates.find((candidate) => candidate.path === path);
+          const target = link.candidates.find((candidate) => candidate.file.path === path)?.file;
           if (target) {
             targets.set(link, target);
           } else {

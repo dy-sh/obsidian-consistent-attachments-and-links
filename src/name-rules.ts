@@ -1,5 +1,9 @@
 import { basename, dirname, splitExtension } from './paths.ts';
 
+/** Linux and Android refuse longer names. A Cyrillic letter takes two bytes, a Chinese one three. */
+const MAX_NAME_BYTES = 255;
+/** A longer one is not an extension, but the end of a sentence with a dot in it. */
+const MAX_EXTENSION_BYTES = 50;
 const RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 // eslint-disable-next-line no-control-regex -- Windows forbids control characters.
 const FORBIDDEN_CHARACTERS = /[\u0000-\u001F<>:"/\\|?*]+/g;
@@ -55,10 +59,10 @@ export function findNameProblems<T extends NamedItem>(items: readonly T[], compo
     const taken = new Set(siblings.map((item) => getComparableName(basename(item.path))));
     for (const { conflictsWith, item } of candidates) {
       const name = getPortableName(basename(item.path), item.isFile, compoundExtensions);
-      const { extension, stem } = item.isFile ? splitExtension(name, compoundExtensions) : { extension: '', stem: name };
+      const { extension, stem } = splitName(name, item.isFile, compoundExtensions);
       let newName = name;
       for (let index = 1; taken.has(getComparableName(newName)); index++) {
-        newName = `${stem} ${String(index)}${extension}`;
+        newName = fitName(stem, ` ${String(index)}${extension}`);
       }
       taken.add(getComparableName(newName));
       result.push({ conflictsWith, item, newName });
@@ -79,7 +83,7 @@ export function findUnicodeTwins(names: readonly string[]): string[][] {
 
 /** Returns a name that every system and every link accepts. It is the same name when nothing is wrong with it. */
 export function getPortableName(name: string, isFile: boolean, compoundExtensions: readonly string[] = []): string {
-  const { extension, stem } = isFile ? splitExtension(name, compoundExtensions) : { extension: '', stem: name };
+  const { extension, stem } = splitName(name, isFile, compoundExtensions);
   const clean = (text: string): string => text.normalize('NFC').replace(FORBIDDEN_CHARACTERS, '-').replace(LINK_CHARACTERS, '-');
   // Windows drops trailing dots and spaces, and reserves some names whatever follows their first dot.
   let result = clean(stem).replace(/^ +/, '');
@@ -93,7 +97,35 @@ export function getPortableName(name: string, isFile: boolean, compoundExtension
   if (RESERVED_NAME.test(result.split('.')[0]?.trimEnd() ?? '')) {
     result = `_${result}`;
   }
-  return result + end;
+  return fitName(result, end);
+}
+
+function splitName(name: string, isFile: boolean, compoundExtensions: readonly string[]): { extension: string; stem: string } {
+  const parts = isFile ? splitExtension(name, compoundExtensions) : { extension: '', stem: name };
+  return getByteLength(parts.extension) > MAX_EXTENSION_BYTES ? { extension: '', stem: name } : parts;
+}
+
+/** Cuts the first part so that the whole name is not too long. */
+function fitName(stem: string, end: string): string {
+  if (getByteLength(stem + end) <= MAX_NAME_BYTES) {
+    return stem + end;
+  }
+  const maxLength = MAX_NAME_BYTES - getByteLength(end);
+  let result = '';
+  let length = 0;
+  // By whole characters, so that an emoji is not cut in half.
+  for (const character of stem) {
+    length += getByteLength(character);
+    if (length > maxLength) {
+      break;
+    }
+    result += character;
+  }
+  return result.replace(/[. ]+$/, '') + end;
+}
+
+function getByteLength(text: string): number {
+  return new TextEncoder().encode(text).length;
 }
 
 function getComparableName(name: string): string {

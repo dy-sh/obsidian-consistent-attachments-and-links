@@ -1,7 +1,7 @@
 import type { App, CachedMetadata, TFile } from 'obsidian';
 
 import { formatLinkText, type LinkText, parseLinkText } from './link-text.ts';
-import { dirname, join, relativePath } from './paths.ts';
+import { basename, dirname, join, relativePath } from './paths.ts';
 
 const CACHE_RETRY_COUNT = 50;
 const CACHE_RETRY_DELAY = 100;
@@ -47,6 +47,26 @@ export function getRefs(cache: CachedMetadata | null): Ref[] {
     range: null
   }));
   return [...inText, ...inProperties];
+}
+
+const linkNames = new WeakMap<CachedMetadata, ReadonlySet<string>>();
+
+/** What `getLinkNames` holds for a link to this path. */
+export function getLinkName(path: string): string {
+  return basename(path).normalize('NFC').toLowerCase().replace(/\.md$/, '');
+}
+
+/** The names of the files that a note links to. A quick way to skip the notes that cannot link to a file. */
+export function getLinkNames(cache: CachedMetadata | null): ReadonlySet<string> {
+  if (!cache) {
+    return new Set();
+  }
+  let names = linkNames.get(cache);
+  if (!names) {
+    names = new Set(getRefs(cache).map((ref) => getLinkName(parseLinkText(ref.original)?.path ?? ref.link)));
+    linkNames.set(cache, names);
+  }
+  return names;
 }
 
 /** The file a link opens in Obsidian, or `null` for a broken link or one that points into its own note. */
@@ -148,13 +168,26 @@ export function applyChanges(content: string, frontmatterEnd: number, changes: r
       result = result.slice(0, ref.range.start) + newText + result.slice(ref.range.end);
     }
   }
-  let frontmatter = result.slice(0, frontmatterEnd);
-  for (const { newText, ref } of changes) {
-    if (!ref.range) {
-      frontmatter = frontmatter.replaceAll(ref.original, () => newText);
-    }
+  return replaceInFrontmatter(result.slice(0, frontmatterEnd), changes.filter(({ ref }) => !ref.range)) + result.slice(frontmatterEnd);
+}
+
+/** Replaces all links in one pass, so that a new link is not taken for another old one, and keeps quoted text valid. */
+function replaceInFrontmatter(frontmatter: string, changes: readonly { newText: string; ref: Ref }[]): string {
+  if (changes.length === 0) {
+    return frontmatter;
   }
-  return frontmatter + result.slice(frontmatterEnd);
+  const replacements = new Map<string, string>();
+  for (const { newText, ref: { original } } of changes) {
+    const inSingleQuotes = (text: string): string => `'${text.replaceAll('\'', '\'\'')}'`;
+    replacements.set(JSON.stringify(original), JSON.stringify(newText)).set(inSingleQuotes(original), inSingleQuotes(newText)).set(original, newText);
+  }
+  const keys = [...replacements.keys()].sort((a, b) => b.length - a.length).map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`));
+  return frontmatter.replace(new RegExp(keys.join('|'), 'g'), (match, offset: number) => {
+    const newText = replacements.get(match) ?? match;
+    const before = frontmatter.slice(frontmatter.lastIndexOf('\n', offset) + 1, offset);
+    // A quote inside quoted text would end it, and the properties could not be read any more.
+    return !/^["']/.test(match) && /["']/.test(before) && /["']/.test(newText) ? match : newText;
+  });
 }
 
 export function sleep(milliseconds: number): Promise<void> {
@@ -187,10 +220,13 @@ export class LinkSnapshot {
   public constructor(app: App, files: Iterable<TFile>, isThorough = false) {
     this.app = app;
     const paths = new Set([...files].map((file) => file.path));
+    const names = new Set([...paths].map(getLinkName));
     for (const source of app.vault.getMarkdownFiles()) {
       const isMoving = paths.has(source.path);
       const targets = Object.keys(app.metadataCache.resolvedLinks[source.path] ?? {});
-      if (!isThorough && !isMoving && !targets.some((target) => paths.has(target))) {
+      // The names are compared too, because Obsidian may take a Markdown link for one to another file, or not follow it.
+      const isNamed = (): boolean => [...getLinkNames(app.metadataCache.getFileCache(source))].some((name) => names.has(name));
+      if (!isThorough && !isMoving && !targets.some((target) => paths.has(target)) && !isNamed()) {
         continue;
       }
       const expected = getRefs(app.metadataCache.getFileCache(source)).map((ref) => {
